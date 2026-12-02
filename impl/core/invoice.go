@@ -365,3 +365,65 @@ func (c *Core) ListInvoiceJobs(ctx context.Context, author *entity.User, all boo
 	}
 	return c.repo.ListInvoiceJobs(ctx, entity.InvoiceJobFailed, entity.InvoiceJobNeedsCheck)
 }
+
+// ResolveInvoiceJob applies an operator's decision to a stopped job (failed
+// or needs_check). The operator is expected to have looked at the Holded
+// account first: retrying a needs_check job without the id of the document
+// found there creates the invoice again. Admin only.
+func (c *Core) ResolveInvoiceJob(ctx context.Context, author *entity.User, transactionId int, req *entity.InvoiceJobAction) (*entity.InvoiceJob, error) {
+	if err := c.requirePowerUser(author); err != nil {
+		return nil, err
+	}
+	if req == nil {
+		return nil, fmt.Errorf("no action")
+	}
+	job, err := c.repo.GetInvoiceJob(ctx, transactionId)
+	if err != nil {
+		return nil, fmt.Errorf("read invoice job: %w", err)
+	}
+	if job == nil {
+		return nil, fmt.Errorf("invoice job for transaction %d %w", transactionId, entity.ErrNotFound)
+	}
+	if job.Status != entity.InvoiceJobFailed && job.Status != entity.InvoiceJobNeedsCheck {
+		return nil, fmt.Errorf("invoice job is %s: only failed or needs_check jobs can be resolved", job.Status)
+	}
+	if held, ok := c.invoiceUnsaved.Load(transactionId); ok {
+		return nil, fmt.Errorf("progress of this job was not saved (Holded invoice %q): restart the service first", held)
+	}
+	if req.HoldedInvoiceId != "" {
+		switch {
+		case job.HoldedInvoiceId == "":
+			// the document exists in Holded, only its id was lost
+			job.HoldedInvoiceId = req.HoldedInvoiceId
+			job.Step = entity.InvoiceStepCreated
+		case job.HoldedInvoiceId != req.HoldedInvoiceId:
+			return nil, fmt.Errorf("the job already has Holded invoice %q", job.HoldedInvoiceId)
+		}
+	}
+
+	previous := job.Status
+	note := fmt.Sprintf("%s by %s", req.Action, author.Username)
+	if job.LastError != "" {
+		note += "; last error: " + job.LastError
+	}
+	switch req.Action {
+	case entity.InvoiceActionRetry:
+		job.Status = entity.InvoiceJobPending
+		job.Attempt = 0
+		job.NextAttemptTime = time.Now()
+	case entity.InvoiceActionDone:
+		job.Status = entity.InvoiceJobDone
+	case entity.InvoiceActionSkip:
+		job.Status = entity.InvoiceJobSkipped
+	default:
+		return nil, fmt.Errorf("unknown action %q", req.Action)
+	}
+	job.LastError = note
+	job.UpdatedAt = time.Now()
+	if err := c.repo.UpdateInvoiceJob(ctx, job); err != nil {
+		return nil, fmt.Errorf("save invoice job: %w", err)
+	}
+	c.payLog(ctx, "info", "invoice", "transaction %d: invoice job %s -> %s (step %q, Holded invoice %q) by %s",
+		transactionId, previous, job.Status, job.Step, job.HoldedInvoiceId, author.Username)
+	return job, nil
+}

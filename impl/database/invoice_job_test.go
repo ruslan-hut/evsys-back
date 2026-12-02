@@ -62,6 +62,12 @@ func TestInvoiceJobs(t *testing.T) {
 	if pending, _ = m.GetPendingInvoiceJobs(ctx, now); len(pending) != 0 {
 		t.Fatalf("done job still pending: %+v", pending)
 	}
+	if got, err := m.GetInvoiceJob(ctx, 1); err != nil || got == nil || got.HoldedInvoiceId != "h-9" || got.Step != entity.InvoiceStepCreated {
+		t.Fatalf("get job 1: %+v %v", got, err)
+	}
+	if got, err := m.GetInvoiceJob(ctx, 99); err != nil || got != nil {
+		t.Fatalf("get missing job: %+v %v, want nil, nil", got, err)
+	}
 	if err := m.UpdateInvoiceJob(ctx, job(99, entity.InvoiceJobPending, now)); !errors.Is(err, entity.ErrNotFound) {
 		t.Fatalf("update of a missing job: %v, want ErrNotFound", err)
 	}

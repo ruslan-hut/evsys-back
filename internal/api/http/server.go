@@ -56,6 +56,7 @@ type Core interface {
 	centralsystem.CentralSystem
 	transactions.Transactions
 	invoices.Invoices
+	invoices.Jobs
 	payments.Payments
 	payments.Preauthorizations
 	payments.DirectPayments
@@ -210,6 +211,9 @@ func (s *Server) routes(router chi.Router, log *slog.Logger, core Core, oauth OA
 
 				r.Get("/payment/retries", payments.RetryQueueList(log, core))
 				r.Post("/payment/retries/{transactionId}/force", payments.RetryQueueForce(log, core))
+
+				r.Get("/invoice/jobs", invoices.ListJobs(log, core))
+				r.Post("/invoice/jobs/{transactionId}/resolve", invoices.ResolveJob(log, core))
 
 				r.Get("/webhooks/subscribers", webhooks.List(log, core))
 				r.Post("/webhooks/subscribers", webhooks.Create(log, core))

@@ -741,6 +741,18 @@ func (db *MockDB) ListInvoiceJobs(_ context.Context, statuses ...string) ([]*ent
 	return result, nil
 }
 
+// GetInvoiceJob returns the transaction's job, nil if there is none.
+func (db *MockDB) GetInvoiceJob(_ context.Context, transactionId int) (*entity.InvoiceJob, error) {
+	db.mux.RLock()
+	defer db.mux.RUnlock()
+	job, ok := db.invoiceJobs[transactionId]
+	if !ok {
+		return nil, nil
+	}
+	cp := *job
+	return &cp, nil
+}
+
 // --- Payment Orders ---
 
 func (db *MockDB) GetLastOrder(_ context.Context) (*entity.PaymentOrder, error) {

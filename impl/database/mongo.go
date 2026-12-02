@@ -1284,6 +1284,11 @@ func (m *MongoDB) ListInvoiceJobs(ctx context.Context, statuses ...string) ([]*e
 	return findMany[*entity.InvoiceJob](m, ctx, collectionInvoiceJobs, filter, opts)
 }
 
+// GetInvoiceJob returns the transaction's job, nil if there is none.
+func (m *MongoDB) GetInvoiceJob(ctx context.Context, transactionId int) (*entity.InvoiceJob, error) {
+	return findOne[entity.InvoiceJob](m, ctx, collectionInvoiceJobs, bson.D{{Key: "transaction_id", Value: transactionId}})
+}
+
 func (m *MongoDB) GetLastOrder(ctx context.Context) (*entity.PaymentOrder, error) {
 	collection := m.col(collectionPaymentOrders)
 	filter := bson.D{}

@@ -1,6 +1,11 @@
 package entity
 
-import "time"
+import (
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+)
 
 // Invoice job statuses.
 const (
@@ -44,4 +49,35 @@ type InvoiceJob struct {
 	LastError       string    `json:"last_error,omitempty" bson:"last_error,omitempty"`
 	CreatedAt       time.Time `json:"created_at" bson:"created_at"`
 	UpdatedAt       time.Time `json:"updated_at" bson:"updated_at"`
+}
+
+// Operator actions on a stopped invoice job (failed or needs_check).
+const (
+	// InvoiceActionRetry puts the job back in the queue, from the step it
+	// stopped after, with a fresh set of attempts.
+	InvoiceActionRetry = "retry"
+	// InvoiceActionDone closes the job: the operator finished the invoice in
+	// Holded by hand.
+	InvoiceActionDone = "done"
+	// InvoiceActionSkip closes the job without an invoice.
+	InvoiceActionSkip = "skip"
+)
+
+// InvoiceJobAction is what an operator decides after looking at a stopped job
+// and at the Holded account. HoldedInvoiceId is the document the operator
+// found there: with it, a job that stopped before saving the id continues
+// from approval instead of creating a second invoice.
+type InvoiceJobAction struct {
+	Action          string `json:"action"`
+	HoldedInvoiceId string `json:"holded_invoice_id,omitempty"`
+}
+
+func (a *InvoiceJobAction) Bind(_ *http.Request) error {
+	a.Action = strings.TrimSpace(a.Action)
+	a.HoldedInvoiceId = strings.TrimSpace(a.HoldedInvoiceId)
+	switch a.Action {
+	case InvoiceActionRetry, InvoiceActionDone, InvoiceActionSkip:
+		return nil
+	}
+	return errors.New("action must be retry, done or skip")
 }

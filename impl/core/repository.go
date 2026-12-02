@@ -41,6 +41,7 @@ type Repository interface {
 	UpdateInvoiceJob(ctx context.Context, job *entity.InvoiceJob) error
 	GetPendingInvoiceJobs(ctx context.Context, now time.Time) ([]*entity.InvoiceJob, error)
 	ListInvoiceJobs(ctx context.Context, statuses ...string) ([]*entity.InvoiceJob, error)
+	GetInvoiceJob(ctx context.Context, transactionId int) (*entity.InvoiceJob, error)
 	GetLastOrder(ctx context.Context) (*entity.PaymentOrder, error)
 	SavePaymentOrder(ctx context.Context, order *entity.PaymentOrder) error
 	GetPaymentOrderByTransaction(ctx context.Context, transactionId int) (*entity.PaymentOrder, error)
