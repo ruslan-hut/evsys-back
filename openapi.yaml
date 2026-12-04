@@ -1151,6 +1151,47 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /report/dashboard:
+    get:
+      tags: [Reports]
+      summary: Operator dashboard
+      description: >
+        Current state of charge points and sessions, totals of sessions finished
+        within [from, to], and the site load over the last 12 hours in 5 minute
+        buckets. Admins and operators only.
+      operationId: getDashboard
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+        - name: location_id
+          in: query
+          description: Optional location; without it the whole network is reported
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Dashboard data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dashboard'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /config/{name}:
     get:
       tags: [Config]
@@ -2037,6 +2078,44 @@ components:
         - offline_seconds
         - uptime_percent
         - final_state
+
+    Dashboard:
+      type: object
+      properties:
+        location_id: {type: string}
+        from: {type: string, format: date-time}
+        to: {type: string, format: date-time}
+        generated_at: {type: string, format: date-time}
+        charge_points:
+          type: object
+          description: Enabled charge points
+          properties:
+            total: {type: integer}
+            online: {type: integer}
+            offline: {type: integer}
+        connectors:
+          type: object
+          description: Connectors of online enabled charge points by status
+          properties:
+            total: {type: integer}
+            available: {type: integer}
+            occupied: {type: integer}
+            faulted: {type: integer}
+            unavailable: {type: integer}
+        active_sessions: {type: integer}
+        power_w: {type: integer, description: Sum of the power the active sessions last reported}
+        transactions: {type: integer, description: Sessions finished within the period}
+        energy_wh: {type: integer, description: Energy of those sessions}
+        errors: {type: integer, description: Connector error records within the period}
+        problems: {type: integer, description: Offline enabled charge points plus faulted connectors now}
+        load:
+          type: array
+          items:
+            type: object
+            properties:
+              time: {type: string, format: date-time}
+              power_w: {type: number, description: Mean draw over the bucket}
+              max_power_w: {type: number, description: Highest minute in the bucket}
 
     StationStatus:
       type: object

@@ -22,4 +22,7 @@ type Repository interface {
 	// Site concurrency: when sessions overlapped at a location, what the load
 	// balancer allowed them, and the peak the site actually supplied
 	SiteConcurrency(ctx context.Context, from, to time.Time, locationId string, minSessions, maxSegments int) ([]*entity.SiteConcurrency, error)
+
+	DashboardTotals(ctx context.Context, from, to time.Time, locationId string) (*entity.DashboardTotals, error)
+	LocationLoad(ctx context.Context, from, to time.Time, locationId string, bucketMinutes int) ([]entity.LoadPoint, error)
 }

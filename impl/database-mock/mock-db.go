@@ -957,6 +957,14 @@ func (db *MockDB) SiteConcurrency(_ context.Context, from, to time.Time, locatio
 	return nil, nil
 }
 
+func (db *MockDB) DashboardTotals(_ context.Context, _, _ time.Time, _ string) (*entity.DashboardTotals, error) {
+	return &entity.DashboardTotals{}, nil
+}
+
+func (db *MockDB) LocationLoad(_ context.Context, _, _ time.Time, _ string, _ int) ([]entity.LoadPoint, error) {
+	return nil, nil
+}
+
 // --- Preauthorizations ---
 
 func (db *MockDB) SavePreauthorization(_ context.Context, preauth *entity.Preauthorization) error {

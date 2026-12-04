@@ -192,3 +192,35 @@ func (r *Reports) SiteConcurrency(ctx context.Context, from, to time.Time, locat
 	).Debug("site concurrency")
 	return data, nil
 }
+
+func (r *Reports) DashboardTotals(ctx context.Context, from, to time.Time, locationId string) (*entity.DashboardTotals, error) {
+	data, err := r.repo.DashboardTotals(ctx, from, to, locationId)
+	if err != nil {
+		r.log.With(
+			slog.Time("from", from),
+			slog.Time("to", to),
+			slog.String("locationId", locationId),
+		).Error("dashboard totals failed", sl.Err(err))
+		return nil, err
+	}
+	if data == nil {
+		return &entity.DashboardTotals{}, nil
+	}
+	return data, nil
+}
+
+func (r *Reports) LocationLoad(ctx context.Context, from, to time.Time, locationId string, bucketMinutes int) ([]entity.LoadPoint, error) {
+	data, err := r.repo.LocationLoad(ctx, from, to, locationId, bucketMinutes)
+	if err != nil {
+		r.log.With(
+			slog.Time("from", from),
+			slog.Time("to", to),
+			slog.String("locationId", locationId),
+		).Error("location load failed", sl.Err(err))
+		return nil, err
+	}
+	if data == nil {
+		return []entity.LoadPoint{}, nil
+	}
+	return data, nil
+}

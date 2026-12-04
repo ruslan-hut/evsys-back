@@ -22,4 +22,8 @@ type Reports interface {
 
 	// Site concurrency reports
 	SiteConcurrency(ctx context.Context, from, to time.Time, locationId string, minSessions, maxSegments int) ([]*entity.SiteConcurrency, error)
+
+	// Dashboard: period totals and the site load series
+	DashboardTotals(ctx context.Context, from, to time.Time, locationId string) (*entity.DashboardTotals, error)
+	LocationLoad(ctx context.Context, from, to time.Time, locationId string, bucketMinutes int) ([]entity.LoadPoint, error)
 }

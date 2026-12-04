@@ -252,6 +252,7 @@ func (s *Server) routes(router chi.Router, log *slog.Logger, core Core, oauth OA
 			r.Get("/report/uptime", report.StationUptimeStatistics(log, core))
 			r.Get("/report/status", report.StationStatusStatistics(log, core))
 			r.Get("/report/concurrency", report.SiteConcurrencyStatistics(log, core))
+			r.Get("/report/dashboard", report.Dashboard(log, core))
 
 			r.Get("/log/{name}", helper.Log(log, core))
 		})

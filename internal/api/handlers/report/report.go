@@ -22,6 +22,7 @@ type Reports interface {
 	StationUptimeReport(ctx context.Context, user *entity.User, from, to time.Time, chargePointId string) ([]*entity.StationUptime, error)
 	StationStatusReport(ctx context.Context, user *entity.User, chargePointId string) ([]*entity.StationStatus, error)
 	SiteConcurrencyReport(ctx context.Context, user *entity.User, from, to time.Time, locationId string, minSessions, maxSegments int) ([]*entity.SiteConcurrency, error)
+	Dashboard(ctx context.Context, user *entity.User, locationId string, from, to time.Time) (*entity.Dashboard, error)
 }
 
 func reportLog(logger *slog.Logger, r *http.Request, user *entity.User) *slog.Logger {
@@ -315,5 +316,44 @@ func SiteConcurrencyStatistics(logger *slog.Logger, handler Reports) http.Handle
 			return
 		}
 		web.OK(w, r, log, "site concurrency report", data)
+	}
+}
+
+// Dashboard serves the operator overview: current state of the charge points
+// and sessions, totals over [from, to], and the load of the last hours.
+// location_id is optional; without it the whole network is reported.
+func Dashboard(logger *slog.Logger, handler Reports) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		user := cont.GetUser(ctx)
+		log := reportLog(logger, r, user)
+
+		from, err := request.GetDate(r, "from")
+		if err != nil {
+			wrongParameter(w, r, log, err)
+			return
+		}
+		to, err := request.GetDate(r, "to")
+		if err != nil {
+			wrongParameter(w, r, log, err)
+			return
+		}
+		if !to.After(from) {
+			wrongParameter(w, r, log, fmt.Errorf("'to' must be after 'from'"))
+			return
+		}
+		locationId := r.URL.Query().Get("location_id")
+		log = log.With(
+			slog.Time("from", from),
+			slog.Time("to", to),
+			slog.String("location_id", locationId),
+		)
+
+		data, err := handler.Dashboard(ctx, user, locationId, from, to)
+		if err != nil {
+			web.Fail(w, r, log, 400, "Failed to get dashboard data", err)
+			return
+		}
+		web.OK(w, r, log, "dashboard", data)
 	}
 }
