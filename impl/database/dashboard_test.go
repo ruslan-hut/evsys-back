@@ -94,6 +94,15 @@ func TestLocationLoad(t *testing.T) {
 		t.Errorf("second bucket = %+v, want max 11000, mean 2200", got[1])
 	}
 
+	hourly, err := m.LocationLoad(context.Background(), mm(0), mm(30), "loc1", 60)
+	if err != nil {
+		t.Fatalf("LocationLoad: %v", err)
+	}
+	// 22000 + 11000 watt-minutes over an hour
+	if len(hourly) != 1 || hourly[0].MaxPowerW != 11000 || hourly[0].PowerW != 550 {
+		t.Errorf("hourly = %+v, want one bucket, max 11000, mean 550", hourly)
+	}
+
 	network, err := m.LocationLoad(context.Background(), mm(0), mm(30), "", 5)
 	if err != nil {
 		t.Fatalf("LocationLoad: %v", err)

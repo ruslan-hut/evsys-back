@@ -1180,6 +1180,13 @@ paths:
           description: Optional location; without it the whole network is reported
           schema:
             type: string
+        - name: bucket_minutes
+          in: query
+          description: >
+            Optional load bucket size; must divide a day, at most 2000 buckets.
+            With it the load covers [from, to] instead of the last 12 hours.
+          schema:
+            type: integer
       responses:
         '200':
           description: Dashboard data
@@ -2108,6 +2115,8 @@ components:
         energy_wh: {type: integer, description: Energy of those sessions}
         errors: {type: integer, description: Connector error records within the period}
         problems: {type: integer, description: Offline enabled charge points plus faulted connectors now}
+        load_from: {type: string, format: date-time, description: Start of the load series}
+        load_bucket_minutes: {type: integer, description: Bucket size of the load series}
         load:
           type: array
           items:

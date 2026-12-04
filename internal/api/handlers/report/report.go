@@ -22,7 +22,7 @@ type Reports interface {
 	StationUptimeReport(ctx context.Context, user *entity.User, from, to time.Time, chargePointId string) ([]*entity.StationUptime, error)
 	StationStatusReport(ctx context.Context, user *entity.User, chargePointId string) ([]*entity.StationStatus, error)
 	SiteConcurrencyReport(ctx context.Context, user *entity.User, from, to time.Time, locationId string, minSessions, maxSegments int) ([]*entity.SiteConcurrency, error)
-	Dashboard(ctx context.Context, user *entity.User, locationId string, from, to time.Time) (*entity.Dashboard, error)
+	Dashboard(ctx context.Context, user *entity.User, locationId string, from, to time.Time, bucketMinutes int) (*entity.Dashboard, error)
 }
 
 func reportLog(logger *slog.Logger, r *http.Request, user *entity.User) *slog.Logger {
@@ -322,6 +322,8 @@ func SiteConcurrencyStatistics(logger *slog.Logger, handler Reports) http.Handle
 // Dashboard serves the operator overview: current state of the charge points
 // and sessions, totals over [from, to], and the load of the last hours.
 // location_id is optional; without it the whole network is reported.
+// bucket_minutes is optional; with it the load covers [from, to] instead of
+// the last 12 hours.
 func Dashboard(logger *slog.Logger, handler Reports) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
@@ -342,14 +344,24 @@ func Dashboard(logger *slog.Logger, handler Reports) http.HandlerFunc {
 			wrongParameter(w, r, log, fmt.Errorf("'to' must be after 'from'"))
 			return
 		}
+		bucketMinutes := 0
+		if raw := r.URL.Query().Get("bucket_minutes"); raw != "" {
+			n, convErr := strconv.Atoi(raw)
+			if convErr != nil || n < 1 {
+				wrongParameter(w, r, log, fmt.Errorf("bucket_minutes=%s: expected a positive integer", raw))
+				return
+			}
+			bucketMinutes = n
+		}
 		locationId := r.URL.Query().Get("location_id")
 		log = log.With(
 			slog.Time("from", from),
 			slog.Time("to", to),
 			slog.String("location_id", locationId),
+			slog.Int("bucket_minutes", bucketMinutes),
 		)
 
-		data, err := handler.Dashboard(ctx, user, locationId, from, to)
+		data, err := handler.Dashboard(ctx, user, locationId, from, to, bucketMinutes)
 		if err != nil {
 			web.Fail(w, r, log, 400, "Failed to get dashboard data", err)
 			return

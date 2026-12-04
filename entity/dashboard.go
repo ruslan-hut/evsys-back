@@ -29,9 +29,13 @@ type Dashboard struct {
 	Errors   int `json:"errors"`
 	Problems int `json:"problems"`
 
-	// Load is the site draw over the load window, oldest first. Buckets with no
-	// charging are absent, not zero.
-	Load []LoadPoint `json:"load"`
+	// Load is the site draw from LoadFrom to To in buckets of
+	// LoadBucketMinutes, oldest first. Buckets with no charging are absent,
+	// not zero. Unless the request asked for a bucket size, the window is the
+	// last 12 hours in 5 minute buckets.
+	Load              []LoadPoint `json:"load"`
+	LoadFrom          time.Time   `json:"load_from"`
+	LoadBucketMinutes int         `json:"load_bucket_minutes"`
 }
 
 // DashboardChargePoints counts enabled charge points only: a disabled one is
