@@ -520,7 +520,11 @@ func (db *MockDB) GetFilteredTransactions(_ context.Context, filter *entity.Tran
 		}
 
 		// Filter by charge_point_id
-		if filter.ChargePointId != "" && tx.ChargePointId != filter.ChargePointId {
+		if filter.ChargePointIds != nil {
+			if !slices.Contains(filter.ChargePointIds, tx.ChargePointId) {
+				continue
+			}
+		} else if filter.ChargePointId != "" && tx.ChargePointId != filter.ChargePointId {
 			continue
 		}
 
@@ -911,6 +915,10 @@ func (db *MockDB) GetChargePoints(_ context.Context, level int, searchTerm strin
 	return nil, nil
 }
 
+func (db *MockDB) LocationChargePointIds(_ context.Context, _ string) ([]string, error) {
+	return []string{}, nil
+}
+
 func (db *MockDB) GetChargePoint(_ context.Context, level int, id string) (*entity.ChargePoint, error) {
 	return nil, nil
 }
@@ -925,31 +933,31 @@ func (db *MockDB) GetRecentUserChargePoints(_ context.Context, userId string) ([
 
 // --- Reports ---
 
-func (db *MockDB) TotalsByMonth(_ context.Context, from, to time.Time, userGroup string) ([]any, error) {
+func (db *MockDB) TotalsByMonth(_ context.Context, from, to time.Time, userGroup string, _ []string) ([]any, error) {
 	return nil, nil
 }
 
-func (db *MockDB) TotalsByUsers(_ context.Context, from, to time.Time, userGroup string) ([]any, error) {
+func (db *MockDB) TotalsByUsers(_ context.Context, from, to time.Time, userGroup string, _ []string) ([]any, error) {
 	return nil, nil
 }
 
-func (db *MockDB) TotalsByCharger(_ context.Context, from, to time.Time, userGroup string) ([]any, error) {
+func (db *MockDB) TotalsByCharger(_ context.Context, from, to time.Time, userGroup string, _ []string) ([]any, error) {
 	return nil, nil
 }
 
-func (db *MockDB) TotalsByHour(_ context.Context, from, to time.Time, userGroup string) ([]any, error) {
+func (db *MockDB) TotalsByHour(_ context.Context, from, to time.Time, userGroup string, _ []string) ([]any, error) {
 	return nil, nil
 }
 
-func (db *MockDB) PowerStats(_ context.Context, from, to time.Time, chargePointId, userGroup, groupBy string) ([]*entity.PowerStats, error) {
+func (db *MockDB) PowerStats(_ context.Context, from, to time.Time, _ []string, userGroup, groupBy string) ([]*entity.PowerStats, error) {
 	return nil, nil
 }
 
-func (db *MockDB) StationUptime(_ context.Context, from, to time.Time, chargePointId string) ([]*entity.StationUptime, error) {
+func (db *MockDB) StationUptime(_ context.Context, from, to time.Time, _ []string) ([]*entity.StationUptime, error) {
 	return nil, nil
 }
 
-func (db *MockDB) StationStatus(_ context.Context, chargePointId string) ([]*entity.StationStatus, error) {
+func (db *MockDB) StationStatus(_ context.Context, _ []string) ([]*entity.StationStatus, error) {
 	return nil, nil
 }
 

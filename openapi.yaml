@@ -568,6 +568,7 @@ paths:
           schema:
             type: string
           description: Filter by charge point (power users)
+        - $ref: '#/components/parameters/LocationId'
       responses:
         '200':
           description: List of transactions
@@ -619,6 +620,7 @@ paths:
           in: query
           schema:
             type: string
+        - $ref: '#/components/parameters/LocationId'
       responses:
         '200':
           description: List of transactions
@@ -933,6 +935,7 @@ paths:
           schema:
             type: string
           description: Grouping parameter
+        - $ref: '#/components/parameters/LocationId'
       responses:
         '200':
           description: Monthly report data
@@ -970,6 +973,7 @@ paths:
           in: query
           schema:
             type: string
+        - $ref: '#/components/parameters/LocationId'
       responses:
         '200':
           description: User report data
@@ -1007,9 +1011,50 @@ paths:
           in: query
           schema:
             type: string
+        - $ref: '#/components/parameters/LocationId'
       responses:
         '200':
           description: Charger report data
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /report/export:
+    get:
+      tags: [Reports]
+      summary: Export report
+      description: >-
+        Energy of the sessions in the range by date and hour of their stop, in
+        kWh, every hour of every date present (zero when nothing stopped).
+      operationId: getExportReport
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: group
+          in: query
+          schema:
+            type: string
+        - $ref: '#/components/parameters/LocationId'
+      responses:
+        '200':
+          description: Hourly energy rows `{date, hour, consumed}`
           content:
             application/json:
               schema:
@@ -1067,6 +1112,7 @@ paths:
           description: Optional filter by user group; omit to include all sessions
           schema:
             type: string
+        - $ref: '#/components/parameters/LocationId'
       responses:
         '200':
           description: Power statistics
@@ -1109,6 +1155,7 @@ paths:
           description: Optional filter by charge point ID
           schema:
             type: string
+        - $ref: '#/components/parameters/LocationId'
       responses:
         '200':
           description: Station uptime statistics
@@ -1137,6 +1184,7 @@ paths:
           description: Optional filter by charge point ID
           schema:
             type: string
+        - $ref: '#/components/parameters/LocationId'
       responses:
         '200':
           description: Station status data
@@ -1226,7 +1274,10 @@ paths:
     get:
       tags: [Config]
       summary: Get log
-      description: Get log data by name
+      description: >-
+        Get log data by name, newest first. `charge_point_id` and
+        `location_id` narrow the logs whose records carry a charge point -
+        `sys` and `errors`; `back` and `pay` have none and ignore both.
       operationId: getLog
       security:
         - bearerAuth: []
@@ -1236,7 +1287,36 @@ paths:
           required: true
           schema:
             type: string
+            enum: [sys, back, pay, errors]
           description: Log name
+        - name: from
+          in: query
+          description: Start (RFC3339, YYYY-MM-DDTHH:mm:ss or YYYY-MM-DD); unparsable values are ignored
+          schema:
+            type: string
+        - name: to
+          in: query
+          description: End, inclusive; a bare date means the whole day
+          schema:
+            type: string
+        - name: charge_point_id
+          in: query
+          description: Only this charge point; `sys` and `errors` only
+          schema:
+            type: string
+        - name: location_id
+          in: query
+          description: >-
+            Only the charge points of this location; `sys` and `errors` only,
+            ignored by `back` and `pay`. With `charge_point_id` the charge
+            point must belong to the location, otherwise nothing is returned.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: Maximum records; the server caps it
+          schema:
+            type: integer
       responses:
         '200':
           description: Log data
@@ -1255,6 +1335,20 @@ components:
       type: http
       scheme: bearer
       description: Token-based authentication
+
+  parameters:
+    LocationId:
+      name: location_id
+      in: query
+      required: false
+      description: >-
+        Optional location: only the charge points whose location_id is this
+        one. Empty or absent reports the whole network, as before the
+        parameter existed. With `charge_point_id` the charge point must belong
+        to the location, otherwise the result is empty. An unknown location
+        gives an empty result, not an error.
+      schema:
+        type: string
 
   responses:
     BadRequest:

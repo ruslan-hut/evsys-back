@@ -14,13 +14,13 @@ import (
 )
 
 type Reports interface {
-	MonthlyStats(ctx context.Context, user *entity.User, from, to time.Time, userGroup string) ([]any, error)
-	UsersStats(ctx context.Context, user *entity.User, from, to time.Time, userGroup string) ([]any, error)
-	ChargerStats(ctx context.Context, user *entity.User, from, to time.Time, userGroup string) ([]any, error)
-	ExportStats(ctx context.Context, user *entity.User, from, to time.Time, userGroup string) ([]any, error)
-	PowerStatsReport(ctx context.Context, user *entity.User, from, to time.Time, chargePointId, userGroup, groupBy string) ([]*entity.PowerStats, error)
-	StationUptimeReport(ctx context.Context, user *entity.User, from, to time.Time, chargePointId string) ([]*entity.StationUptime, error)
-	StationStatusReport(ctx context.Context, user *entity.User, chargePointId string) ([]*entity.StationStatus, error)
+	MonthlyStats(ctx context.Context, user *entity.User, from, to time.Time, userGroup, locationId string) ([]any, error)
+	UsersStats(ctx context.Context, user *entity.User, from, to time.Time, userGroup, locationId string) ([]any, error)
+	ChargerStats(ctx context.Context, user *entity.User, from, to time.Time, userGroup, locationId string) ([]any, error)
+	ExportStats(ctx context.Context, user *entity.User, from, to time.Time, userGroup, locationId string) ([]any, error)
+	PowerStatsReport(ctx context.Context, user *entity.User, from, to time.Time, chargePointId, locationId, userGroup, groupBy string) ([]*entity.PowerStats, error)
+	StationUptimeReport(ctx context.Context, user *entity.User, from, to time.Time, chargePointId, locationId string) ([]*entity.StationUptime, error)
+	StationStatusReport(ctx context.Context, user *entity.User, chargePointId, locationId string) ([]*entity.StationStatus, error)
 	SiteConcurrencyReport(ctx context.Context, user *entity.User, from, to time.Time, locationId string, minSessions, maxSegments int) ([]*entity.SiteConcurrency, error)
 	Dashboard(ctx context.Context, user *entity.User, locationId string, from, to time.Time, bucketMinutes int) (*entity.Dashboard, error)
 }
@@ -39,6 +39,8 @@ func wrongParameter(w http.ResponseWriter, r *http.Request, log *slog.Logger, er
 
 // rangeParams reads the from/to/group query parameters common to the
 // statistics endpoints, returning false (after rendering an error) on failure.
+// location_id, read by the callers, is optional everywhere: without it the
+// whole network is reported.
 func rangeParams(w http.ResponseWriter, r *http.Request, log *slog.Logger) (time.Time, time.Time, string, bool) {
 	from, err := request.GetDate(r, "from")
 	if err != nil {
@@ -68,9 +70,10 @@ func MonthlyStatistics(logger *slog.Logger, handler Reports) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		log = log.With(slog.Time("from", from), slog.Time("to", to), slog.String("group", group))
+		locationId := r.URL.Query().Get("location_id")
+		log = log.With(slog.Time("from", from), slog.Time("to", to), slog.String("group", group), slog.String("location_id", locationId))
 
-		data, err := handler.MonthlyStats(ctx, user, from, to, group)
+		data, err := handler.MonthlyStats(ctx, user, from, to, group, locationId)
 		if err != nil {
 			web.Fail(w, r, log, 400, "Failed to get report data", err)
 			return
@@ -89,9 +92,10 @@ func UsersStatistics(logger *slog.Logger, handler Reports) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		log = log.With(slog.Time("from", from), slog.Time("to", to), slog.String("group", group))
+		locationId := r.URL.Query().Get("location_id")
+		log = log.With(slog.Time("from", from), slog.Time("to", to), slog.String("group", group), slog.String("location_id", locationId))
 
-		data, err := handler.UsersStats(ctx, user, from, to, group)
+		data, err := handler.UsersStats(ctx, user, from, to, group, locationId)
 		if err != nil {
 			web.Fail(w, r, log, 400, "Failed to get report data", err)
 			return
@@ -110,9 +114,10 @@ func ChargerStatistics(logger *slog.Logger, handler Reports) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		log = log.With(slog.Time("from", from), slog.Time("to", to), slog.String("group", group))
+		locationId := r.URL.Query().Get("location_id")
+		log = log.With(slog.Time("from", from), slog.Time("to", to), slog.String("group", group), slog.String("location_id", locationId))
 
-		data, err := handler.ChargerStats(ctx, user, from, to, group)
+		data, err := handler.ChargerStats(ctx, user, from, to, group, locationId)
 		if err != nil {
 			web.Fail(w, r, log, 400, "Failed to get report data", err)
 			return
@@ -131,9 +136,10 @@ func ExportStatistics(logger *slog.Logger, handler Reports) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		log = log.With(slog.Time("from", from), slog.Time("to", to), slog.String("group", group))
+		locationId := r.URL.Query().Get("location_id")
+		log = log.With(slog.Time("from", from), slog.Time("to", to), slog.String("group", group), slog.String("location_id", locationId))
 
-		data, err := handler.ExportStats(ctx, user, from, to, group)
+		data, err := handler.ExportStats(ctx, user, from, to, group, locationId)
 		if err != nil {
 			web.Fail(w, r, log, 400, "Failed to get report data", err)
 			return
@@ -174,16 +180,18 @@ func PowerStatistics(logger *slog.Logger, handler Reports) http.HandlerFunc {
 		}
 
 		chargePointId := r.URL.Query().Get("charge_point_id")
+		locationId := r.URL.Query().Get("location_id")
 		userGroup := r.URL.Query().Get("group")
 		log = log.With(
 			slog.Time("from", from),
 			slog.Time("to", to),
 			slog.String("charge_point_id", chargePointId),
+			slog.String("location_id", locationId),
 			slog.String("group", userGroup),
 			slog.String("group_by", groupBy),
 		)
 
-		data, err := handler.PowerStatsReport(ctx, user, from, to, chargePointId, userGroup, groupBy)
+		data, err := handler.PowerStatsReport(ctx, user, from, to, chargePointId, locationId, userGroup, groupBy)
 		if err != nil {
 			web.Fail(w, r, log, 400, "Failed to get report data", err)
 			return
@@ -214,9 +222,11 @@ func StationUptimeStatistics(logger *slog.Logger, handler Reports) http.HandlerF
 		}
 
 		chargePointId := r.URL.Query().Get("charge_point_id")
-		log = log.With(slog.Time("from", from), slog.Time("to", to), slog.String("charge_point_id", chargePointId))
+		locationId := r.URL.Query().Get("location_id")
+		log = log.With(slog.Time("from", from), slog.Time("to", to),
+			slog.String("charge_point_id", chargePointId), slog.String("location_id", locationId))
 
-		data, err := handler.StationUptimeReport(ctx, user, from, to, chargePointId)
+		data, err := handler.StationUptimeReport(ctx, user, from, to, chargePointId, locationId)
 		if err != nil {
 			web.Fail(w, r, log, 400, "Failed to get report data", err)
 			return
@@ -238,9 +248,10 @@ func StationStatusStatistics(logger *slog.Logger, handler Reports) http.HandlerF
 		log := reportLog(logger, r, user)
 
 		chargePointId := r.URL.Query().Get("charge_point_id")
-		log = log.With(slog.String("charge_point_id", chargePointId))
+		locationId := r.URL.Query().Get("location_id")
+		log = log.With(slog.String("charge_point_id", chargePointId), slog.String("location_id", locationId))
 
-		data, err := handler.StationStatusReport(ctx, user, chargePointId)
+		data, err := handler.StationStatusReport(ctx, user, chargePointId, locationId)
 		if err != nil {
 			web.Fail(w, r, log, 400, "Failed to get report data", err)
 			return

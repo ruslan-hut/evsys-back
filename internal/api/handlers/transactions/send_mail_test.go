@@ -32,15 +32,20 @@ type stubTransactions struct {
 	receiptErr     error
 	receiptGotId   int
 	receiptGotUser string
+
+	filter   *entity.TransactionFilter
+	ownCalls int
 }
 
 func (s *stubTransactions) GetActiveTransactions(context.Context, string) (any, error) {
 	return nil, nil
 }
 func (s *stubTransactions) GetTransactions(context.Context, string, string) (any, error) {
+	s.ownCalls++
 	return nil, nil
 }
-func (s *stubTransactions) GetFilteredTransactions(context.Context, *entity.User, *entity.TransactionFilter) (any, error) {
+func (s *stubTransactions) GetFilteredTransactions(_ context.Context, _ *entity.User, f *entity.TransactionFilter) (any, error) {
+	s.filter = f
 	return nil, nil
 }
 func (s *stubTransactions) GetTransaction(context.Context, string, int, int) (any, error) {

@@ -889,6 +889,7 @@ List transactions for the authenticated user, with optional filtering for admin/
 | username | string | No | Filter by user's username (via UserTag.username) |
 | id_tag | string | No | Filter by RFID tag ID |
 | charge_point_id | string | No | Filter by charge point identifier |
+| location_id | string | No | Only the charge points of this location (`charge_points.location_id`); with `charge_point_id` it must belong there, otherwise the result is empty |
 
 **Behavior:**
 
@@ -1175,6 +1176,7 @@ Get monthly aggregated statistics.
 | from | string | Yes | Start date |
 | to | string | Yes | End date |
 | group | string | No | User group filter |
+| location_id | string | No | Only the sessions on the charge points of this location; absent or empty is the whole network |
 
 **Success Response:**
 
@@ -1221,6 +1223,7 @@ Get station uptime/downtime statistics over a period.
 | from | string | Yes | Start date (RFC3339 format, e.g., `2024-01-01T00:00:00Z`) |
 | to | string | Yes | End date (RFC3339 format, e.g., `2024-01-31T23:59:59Z`) |
 | charge_point_id | string | No | Filter by specific charge point ID |
+| location_id | string | No | Only the charge points of this location (`charge_points.location_id`); with `charge_point_id` it must belong there, otherwise the result is empty |
 
 **Note:** `to` must be after `from`.
 
@@ -1270,6 +1273,7 @@ Get current connection status for stations.
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | charge_point_id | string | No | Filter by specific charge point ID |
+| location_id | string | No | Only the charge points of this location (`charge_points.location_id`); with `charge_point_id` it must belong there, otherwise the result is empty |
 
 **Success Response:**
 
@@ -1361,7 +1365,7 @@ Read log entries by name.
 |-----------|------|----------|-------------|
 | name | string | Yes | `sys` (OCPP events, from evsys), `back` (this service), `pay` (payments) or `errors` (connector errors, from evsys) |
 
-**Query Parameters:** `from`, `to`, `charge_point_id` (sys and errors only), `limit`.
+**Query Parameters:** `from`, `to`, `charge_point_id` and `location_id` (sys and errors only; `back` and `pay` records have no charge point and ignore both), `limit`.
 
 **Success Response:**
 

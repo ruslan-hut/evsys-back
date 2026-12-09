@@ -7,18 +7,18 @@ import (
 )
 
 type Reports interface {
-	TotalsByMonth(ctx context.Context, from, to time.Time, userGroup string) ([]any, error)
-	TotalsByUsers(ctx context.Context, from, to time.Time, userGroup string) ([]any, error)
-	TotalsByCharger(ctx context.Context, from, to time.Time, userGroup string) ([]any, error)
+	TotalsByMonth(ctx context.Context, from, to time.Time, userGroup string, chargePointIds []string) ([]any, error)
+	TotalsByUsers(ctx context.Context, from, to time.Time, userGroup string, chargePointIds []string) ([]any, error)
+	TotalsByCharger(ctx context.Context, from, to time.Time, userGroup string, chargePointIds []string) ([]any, error)
 
-	TotalsByHour(ctx context.Context, from, to time.Time, userGroup string) ([]any, error)
+	TotalsByHour(ctx context.Context, from, to time.Time, userGroup string, chargePointIds []string) ([]any, error)
 
 	// Power reports
-	PowerStats(ctx context.Context, from, to time.Time, chargePointId, userGroup, groupBy string) ([]*entity.PowerStats, error)
+	PowerStats(ctx context.Context, from, to time.Time, chargePointIds []string, userGroup, groupBy string) ([]*entity.PowerStats, error)
 
 	// Station uptime reports
-	StationUptime(ctx context.Context, from, to time.Time, chargePointId string) ([]*entity.StationUptime, error)
-	StationStatus(ctx context.Context, chargePointId string) ([]*entity.StationStatus, error)
+	StationUptime(ctx context.Context, from, to time.Time, chargePointIds []string) ([]*entity.StationUptime, error)
+	StationStatus(ctx context.Context, chargePointIds []string) ([]*entity.StationStatus, error)
 
 	// Site concurrency reports
 	SiteConcurrency(ctx context.Context, from, to time.Time, locationId string, minSessions, maxSegments int) ([]*entity.SiteConcurrency, error)

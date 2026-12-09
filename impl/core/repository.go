@@ -17,6 +17,7 @@ type Repository interface {
 	GetAllLocations(ctx context.Context) ([]*entity.Location, error)
 	GetChargePoints(ctx context.Context, level int, searchTerm string) ([]*entity.ChargePoint, error)
 	GetChargePoint(ctx context.Context, level int, id string) (*entity.ChargePoint, error)
+	LocationChargePointIds(ctx context.Context, locationId string) ([]string, error)
 	UpdateChargePoint(ctx context.Context, level int, chargePoint *entity.ChargePoint) error
 
 	GetActiveTransactions(ctx context.Context, userId string) ([]*entity.ChargeState, error)

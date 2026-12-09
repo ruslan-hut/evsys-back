@@ -365,7 +365,7 @@ func (s *Service) collect(ctx context.Context, from, to, prevFrom time.Time, tz 
 		st.Model, st.Vendor, st.Firmware = cp.Model, cp.Vendor, cp.FirmwareVersion
 	}
 
-	if rows, err := s.repo.StationUptime(ctx, from, to, ""); err != nil {
+	if rows, err := s.repo.StationUptime(ctx, from, to, nil); err != nil {
 		note("uptime", err)
 	} else {
 		for _, r := range rows {
@@ -376,7 +376,7 @@ func (s *Service) collect(ctx context.Context, from, to, prevFrom time.Time, tz 
 			station(r.ChargePointId).UptimePercent = &v
 		}
 	}
-	if rows, err := s.repo.StationUptime(ctx, prevFrom, from, ""); err != nil {
+	if rows, err := s.repo.StationUptime(ctx, prevFrom, from, nil); err != nil {
 		note("previous uptime", err)
 	} else {
 		for _, r := range rows {

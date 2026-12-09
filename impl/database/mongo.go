@@ -221,8 +221,12 @@ func logQuery(logFilter *entity.LogFilter, fields logFields) bson.D {
 	if len(period) > 0 {
 		filter = append(filter, bson.E{Key: "timestamp", Value: period})
 	}
-	if logFilter.ChargePointId != "" && fields.chargePoint != "" {
-		filter = append(filter, bson.E{Key: fields.chargePoint, Value: logFilter.ChargePointId})
+	if fields.chargePoint != "" {
+		if cond, ok := chargePointCond(logFilter.ChargePointIds); ok {
+			filter = append(filter, bson.E{Key: fields.chargePoint, Value: cond})
+		} else if logFilter.ChargePointId != "" {
+			filter = append(filter, bson.E{Key: fields.chargePoint, Value: logFilter.ChargePointId})
+		}
 	}
 	if logFilter.Category != "" && fields.category != "" {
 		filter = append(filter, bson.E{Key: fields.category, Value: logFilter.Category})
@@ -885,7 +889,9 @@ func (m *MongoDB) GetFilteredTransactions(ctx context.Context, filter *entity.Tr
 	}
 
 	// Filter by charge_point_id
-	if filter.ChargePointId != "" {
+	if cond, ok := chargePointCond(filter.ChargePointIds); ok {
+		mongoFilter = append(mongoFilter, bson.E{Key: "charge_point_id", Value: cond})
+	} else if filter.ChargePointId != "" {
 		mongoFilter = append(mongoFilter, bson.E{Key: "charge_point_id", Value: filter.ChargePointId})
 	}
 

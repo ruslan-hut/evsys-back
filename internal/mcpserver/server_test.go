@@ -82,26 +82,26 @@ func (f *fakeCore) stats(from, to time.Time, group, by string) ([]any, error) {
 	f.lastFrom, f.lastTo, f.lastGroup, f.lastGroupBy = from, to, group, by
 	return []any{map[string]any{"total": 1000, "count": 2}}, nil
 }
-func (f *fakeCore) MonthlyStats(_ context.Context, _ *entity.User, from, to time.Time, g string) ([]any, error) {
+func (f *fakeCore) MonthlyStats(_ context.Context, _ *entity.User, from, to time.Time, g, _ string) ([]any, error) {
 	return f.stats(from, to, g, "month")
 }
-func (f *fakeCore) UsersStats(_ context.Context, _ *entity.User, from, to time.Time, g string) ([]any, error) {
+func (f *fakeCore) UsersStats(_ context.Context, _ *entity.User, from, to time.Time, g, _ string) ([]any, error) {
 	return f.stats(from, to, g, "user")
 }
-func (f *fakeCore) ChargerStats(_ context.Context, _ *entity.User, from, to time.Time, g string) ([]any, error) {
+func (f *fakeCore) ChargerStats(_ context.Context, _ *entity.User, from, to time.Time, g, _ string) ([]any, error) {
 	return f.stats(from, to, g, "charger")
 }
-func (f *fakeCore) ExportStats(_ context.Context, _ *entity.User, from, to time.Time, g string) ([]any, error) {
+func (f *fakeCore) ExportStats(_ context.Context, _ *entity.User, from, to time.Time, g, _ string) ([]any, error) {
 	return f.stats(from, to, g, "hour")
 }
-func (f *fakeCore) PowerStatsReport(_ context.Context, _ *entity.User, from, to time.Time, _, g, by string) ([]*entity.PowerStats, error) {
+func (f *fakeCore) PowerStatsReport(_ context.Context, _ *entity.User, from, to time.Time, _, _, g, by string) ([]*entity.PowerStats, error) {
 	f.lastFrom, f.lastTo, f.lastGroup, f.lastGroupBy = from, to, g, by
 	return []*entity.PowerStats{{ChargePointId: "CP1", Sessions: 2, MaxPower: 7200}}, nil
 }
-func (f *fakeCore) StationUptimeReport(_ context.Context, _ *entity.User, _, _ time.Time, _ string) ([]*entity.StationUptime, error) {
+func (f *fakeCore) StationUptimeReport(_ context.Context, _ *entity.User, _, _ time.Time, _, _ string) ([]*entity.StationUptime, error) {
 	return []*entity.StationUptime{{ChargePointId: "CP1", OnlineDuration: time.Hour, UptimePercent: 50, FinalState: entity.StateOnline}}, nil
 }
-func (f *fakeCore) StationStatusReport(_ context.Context, _ *entity.User, _ string) ([]*entity.StationStatus, error) {
+func (f *fakeCore) StationStatusReport(_ context.Context, _ *entity.User, _, _ string) ([]*entity.StationStatus, error) {
 	return []*entity.StationStatus{
 		{ChargePointId: "CP1", State: entity.StateOnline, Since: testNow.Add(-48 * time.Hour)},
 		{ChargePointId: "CP2", State: entity.StateOffline, Since: testNow.Add(-72 * time.Hour), Duration: 72 * time.Hour},

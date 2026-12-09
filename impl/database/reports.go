@@ -15,18 +15,23 @@ import (
 // transactionBasePipeline builds the shared aggregation prefix for transaction
 // reports: filter by time range and positive consumption, resolve the user via
 // id_tag -> user_tag -> user, filter by user group, and compute consumed_watts.
-func transactionBasePipeline(from, to time.Time, userGroup string) mongo.Pipeline {
+// chargePointIds, when not nil, keeps only those charge points.
+func transactionBasePipeline(from, to time.Time, userGroup string, chargePointIds []string) mongo.Pipeline {
+	match := bson.D{
+		{Key: "time_stop", Value: bson.D{
+			{Key: "$gte", Value: from},
+			{Key: "$lte", Value: to},
+		}},
+		{Key: "$expr", Value: bson.D{
+			{Key: "$gt", Value: bson.A{"$meter_stop", "$meter_start"}},
+		}},
+	}
+	if cond, ok := chargePointCond(chargePointIds); ok {
+		match = append(match, bson.E{Key: "charge_point_id", Value: cond})
+	}
 	return mongo.Pipeline{
 		// Filter transactions by time range and positive consumption
-		{{Key: "$match", Value: bson.D{
-			{Key: "time_stop", Value: bson.D{
-				{Key: "$gte", Value: from},
-				{Key: "$lte", Value: to},
-			}},
-			{Key: "$expr", Value: bson.D{
-				{Key: "$gt", Value: bson.A{"$meter_stop", "$meter_start"}},
-			}},
-		}}},
+		{{Key: "$match", Value: match}},
 		// Lookup user tags by `id_tag`
 		{{Key: "$lookup", Value: bson.D{
 			{Key: "from", Value: collectionUserTags},
@@ -87,8 +92,8 @@ func (m *MongoDB) aggregateReportLines(ctx context.Context, pipeline mongo.Pipel
 }
 
 // TotalsByMonth returns the total consumed watts, average watts, and count of transactions by month
-func (m *MongoDB) TotalsByMonth(ctx context.Context, from, to time.Time, userGroup string) ([]any, error) {
-	pipeline := append(transactionBasePipeline(from, to, userGroup),
+func (m *MongoDB) TotalsByMonth(ctx context.Context, from, to time.Time, userGroup string, chargePointIds []string) ([]any, error) {
+	pipeline := append(transactionBasePipeline(from, to, userGroup, chargePointIds),
 		bson.D{{Key: "$group", Value: bson.D{
 			{Key: "_id", Value: bson.D{
 				{Key: "year", Value: bson.D{{Key: "$year", Value: "$time_stop"}}},
@@ -115,8 +120,8 @@ func (m *MongoDB) TotalsByMonth(ctx context.Context, from, to time.Time, userGro
 }
 
 // TotalsByUsers returns the total consumed watts, average watts, and count of transactions by user
-func (m *MongoDB) TotalsByUsers(ctx context.Context, from, to time.Time, userGroup string) ([]any, error) {
-	pipeline := append(transactionBasePipeline(from, to, userGroup),
+func (m *MongoDB) TotalsByUsers(ctx context.Context, from, to time.Time, userGroup string, chargePointIds []string) ([]any, error) {
+	pipeline := append(transactionBasePipeline(from, to, userGroup, chargePointIds),
 		bson.D{{Key: "$group", Value: bson.D{
 			{Key: "_id", Value: "$user_info.name"},
 			{Key: "user", Value: bson.D{{Key: "$first", Value: "$user_info.name"}}},
@@ -138,8 +143,8 @@ func (m *MongoDB) TotalsByUsers(ctx context.Context, from, to time.Time, userGro
 	return m.aggregateReportLines(ctx, pipeline)
 }
 
-func (m *MongoDB) TotalsByCharger(ctx context.Context, from, to time.Time, userGroup string) ([]any, error) {
-	pipeline := append(transactionBasePipeline(from, to, userGroup),
+func (m *MongoDB) TotalsByCharger(ctx context.Context, from, to time.Time, userGroup string, chargePointIds []string) ([]any, error) {
+	pipeline := append(transactionBasePipeline(from, to, userGroup, chargePointIds),
 		bson.D{{Key: "$group", Value: bson.D{
 			{Key: "_id", Value: bson.D{
 				{Key: "charge_point", Value: "$charge_point_id"},
@@ -164,10 +169,10 @@ func (m *MongoDB) TotalsByCharger(ctx context.Context, from, to time.Time, userG
 }
 
 // TotalsByHour returns consumed energy grouped by date and hour (based on time_stop)
-func (m *MongoDB) TotalsByHour(ctx context.Context, from, to time.Time, userGroup string) ([]any, error) {
+func (m *MongoDB) TotalsByHour(ctx context.Context, from, to time.Time, userGroup string, chargePointIds []string) ([]any, error) {
 	collection := m.col(collectionTransactions)
 
-	pipeline := append(transactionBasePipeline(from, to, userGroup),
+	pipeline := append(transactionBasePipeline(from, to, userGroup, chargePointIds),
 		// Group by date and hour of time_stop
 		bson.D{{Key: "$group", Value: bson.D{
 			{Key: "_id", Value: bson.D{
@@ -280,14 +285,14 @@ func toLong(expr any) bson.D {
 }
 
 // powerBasePipeline builds the shared prefix for the power report: finished
-// sessions that consumed energy in the range, optionally narrowed to a single
-// charge point and a single user group.
+// sessions that consumed energy in the range, optionally narrowed to some
+// charge points (nil: all) and a single user group.
 //
 // Unlike transactionBasePipeline it joins users only when a group filter is
 // actually requested. That join $unwinds user_info and so drops any session
 // whose id_tag has no matching user, which would silently understate fleet
 // production.
-func powerBasePipeline(from, to time.Time, chargePointId, userGroup string) mongo.Pipeline {
+func powerBasePipeline(from, to time.Time, chargePointIds []string, userGroup string) mongo.Pipeline {
 	match := bson.D{
 		{Key: "is_finished", Value: true},
 		{Key: "time_stop", Value: bson.D{
@@ -298,8 +303,8 @@ func powerBasePipeline(from, to time.Time, chargePointId, userGroup string) mong
 			{Key: "$gt", Value: bson.A{"$meter_stop", "$meter_start"}},
 		}},
 	}
-	if chargePointId != "" {
-		match = append(match, bson.E{Key: "charge_point_id", Value: chargePointId})
+	if cond, ok := chargePointCond(chargePointIds); ok {
+		match = append(match, bson.E{Key: "charge_point_id", Value: cond})
 	}
 
 	pipeline := mongo.Pipeline{{{Key: "$match", Value: match}}}
@@ -417,8 +422,8 @@ func safeDivideExpr(sum, count string) bson.D {
 // The charging average is sample-weighted: per-session sums and counts are
 // added up and divided once at the end, so a long session counts for more than
 // a short one instead of every session's mean carrying equal weight.
-func powerByChargerPipeline(from, to time.Time, chargePointId, userGroup string) mongo.Pipeline {
-	pipeline := append(powerBasePipeline(from, to, chargePointId, userGroup), powerSessionStages()...)
+func powerByChargerPipeline(from, to time.Time, chargePointIds []string, userGroup string) mongo.Pipeline {
+	pipeline := append(powerBasePipeline(from, to, chargePointIds, userGroup), powerSessionStages()...)
 	return append(pipeline,
 		bson.D{{Key: "$group", Value: bson.D{
 			{Key: "_id", Value: "$charge_point_id"},
@@ -446,8 +451,8 @@ func powerByChargerPipeline(from, to time.Time, chargePointId, userGroup string)
 
 // powerBySessionPipeline emits one row per charging session. No $group is
 // needed: each transaction document is already the unit of aggregation.
-func powerBySessionPipeline(from, to time.Time, chargePointId, userGroup string) mongo.Pipeline {
-	pipeline := append(powerBasePipeline(from, to, chargePointId, userGroup), powerSessionStages()...)
+func powerBySessionPipeline(from, to time.Time, chargePointIds []string, userGroup string) mongo.Pipeline {
+	pipeline := append(powerBasePipeline(from, to, chargePointIds, userGroup), powerSessionStages()...)
 	return append(pipeline,
 		bson.D{{Key: "$project", Value: bson.D{
 			{Key: "_id", Value: 0},
@@ -474,8 +479,8 @@ func powerBySessionPipeline(from, to time.Time, chargePointId, userGroup string)
 // any single charger managed. Energy is integrated from the same series and so
 // is credited to the bucket it was delivered in, rather than to the hour the
 // session happened to stop the way TotalsByHour does it.
-func powerTimelinePipeline(from, to time.Time, chargePointId, userGroup string, unit string) mongo.Pipeline {
-	pipeline := append(powerBasePipeline(from, to, chargePointId, userGroup),
+func powerTimelinePipeline(from, to time.Time, chargePointIds []string, userGroup string, unit string) mongo.Pipeline {
+	pipeline := append(powerBasePipeline(from, to, chargePointIds, userGroup),
 		// Drop the payment orders, tariffs and unused meter fields before the
 		// array explodes; this is the cheapest win in the whole pipeline.
 		bson.D{{Key: "$project", Value: bson.D{
@@ -586,7 +591,7 @@ func powerTimelinePipeline(from, to time.Time, chargePointId, userGroup string, 
 // It reads the raw stored array rather than the API's meter values, which are
 // downsampled to a fixed number of points and interpolated, so the peaks here
 // are exact.
-func (m *MongoDB) PowerStats(ctx context.Context, from, to time.Time, chargePointId, userGroup, groupBy string) ([]*entity.PowerStats, error) {
+func (m *MongoDB) PowerStats(ctx context.Context, from, to time.Time, chargePointIds []string, userGroup, groupBy string) ([]*entity.PowerStats, error) {
 	grouping, ok := entity.PowerGroupingFromString(groupBy)
 	if !ok {
 		return nil, fmt.Errorf("unknown grouping %q", groupBy)
@@ -595,13 +600,13 @@ func (m *MongoDB) PowerStats(ctx context.Context, from, to time.Time, chargePoin
 	var pipeline mongo.Pipeline
 	switch grouping {
 	case entity.PowerBySession:
-		pipeline = powerBySessionPipeline(from, to, chargePointId, userGroup)
+		pipeline = powerBySessionPipeline(from, to, chargePointIds, userGroup)
 	case entity.PowerByHour:
-		pipeline = powerTimelinePipeline(from, to, chargePointId, userGroup, "hour")
+		pipeline = powerTimelinePipeline(from, to, chargePointIds, userGroup, "hour")
 	case entity.PowerByDay:
-		pipeline = powerTimelinePipeline(from, to, chargePointId, userGroup, "day")
+		pipeline = powerTimelinePipeline(from, to, chargePointIds, userGroup, "day")
 	default:
-		pipeline = powerByChargerPipeline(from, to, chargePointId, userGroup)
+		pipeline = powerByChargerPipeline(from, to, chargePointIds, userGroup)
 	}
 
 	// The timeline groupings unwind every sample in the range before collapsing
@@ -617,9 +622,9 @@ func (m *MongoDB) PowerStats(ctx context.Context, from, to time.Time, chargePoin
 // StationUptime calculates uptime/downtime for stations over a period
 // based on registered/unregistered events in sys_log
 // Only includes charge points that exist in charge_points collection and are enabled
-func (m *MongoDB) StationUptime(ctx context.Context, from, to time.Time, chargePointId string) ([]*entity.StationUptime, error) {
+func (m *MongoDB) StationUptime(ctx context.Context, from, to time.Time, chargePointIds []string) ([]*entity.StationUptime, error) {
 	// Get list of enabled charge point IDs
-	enabledCPs, err := m.getEnabledChargePointIds(ctx, chargePointId)
+	enabledCPs, err := m.getEnabledChargePointIds(ctx, chargePointIds)
 	if err != nil {
 		return nil, err
 	}
@@ -752,9 +757,9 @@ func (m *MongoDB) StationUptime(ctx context.Context, from, to time.Time, chargeP
 // StationStatus returns the current connection state for stations
 // based on the most recent registered/unregistered event
 // Only includes charge points that exist in charge_points collection and are enabled
-func (m *MongoDB) StationStatus(ctx context.Context, chargePointId string) ([]*entity.StationStatus, error) {
+func (m *MongoDB) StationStatus(ctx context.Context, chargePointIds []string) ([]*entity.StationStatus, error) {
 	// Get list of enabled charge point IDs
-	enabledCPs, err := m.getEnabledChargePointIds(ctx, chargePointId)
+	enabledCPs, err := m.getEnabledChargePointIds(ctx, chargePointIds)
 	if err != nil {
 		return nil, err
 	}
@@ -822,13 +827,13 @@ func (m *MongoDB) StationStatus(ctx context.Context, chargePointId string) ([]*e
 }
 
 // getEnabledChargePointIds returns IDs of charge points that are enabled
-// If chargePointId is specified, returns only that ID if it's enabled
-func (m *MongoDB) getEnabledChargePointIds(ctx context.Context, chargePointId string) ([]string, error) {
+// among chargePointIds, or among all charge points if it is nil
+func (m *MongoDB) getEnabledChargePointIds(ctx context.Context, chargePointIds []string) ([]string, error) {
 	collection := m.col(collectionChargePoints)
 
 	filter := bson.D{{Key: "is_enabled", Value: true}}
-	if chargePointId != "" {
-		filter = append(filter, bson.E{Key: "charge_point_id", Value: chargePointId})
+	if cond, ok := chargePointCond(chargePointIds); ok {
+		filter = append(filter, bson.E{Key: "charge_point_id", Value: cond})
 	}
 
 	// Only fetch the charge_point_id field

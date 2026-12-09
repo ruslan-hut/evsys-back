@@ -68,11 +68,12 @@ func List(logger *slog.Logger, handler Transactions) http.HandlerFunc {
 				return
 			}
 			web.OK(w, r, log.With(
-				slog.String("from", filter.From.String()),
-				slog.String("to", filter.To.String()),
+				slog.Any("from", filter.From),
+				slog.Any("to", filter.To),
 				slog.String("user", filter.Username),
 				slog.String("tag", filter.IdTag),
 				slog.String("charger", filter.ChargePointId),
+				slog.String("location", filter.LocationId),
 			), "filtered transactions list", data)
 			return
 		}
@@ -113,6 +114,7 @@ func parseTransactionFilter(r *http.Request) *entity.TransactionFilter {
 	filter.Username = r.URL.Query().Get("username")
 	filter.IdTag = r.URL.Query().Get("id_tag")
 	filter.ChargePointId = r.URL.Query().Get("charge_point_id")
+	filter.LocationId = r.URL.Query().Get("location_id")
 	filter.WithError = r.URL.Query().Get("with_error") == "true"
 
 	return filter

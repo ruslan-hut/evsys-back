@@ -24,13 +24,15 @@ func New(repo Repository, log *slog.Logger) *Reports {
 	}
 }
 
-func (r *Reports) TotalsByMonth(ctx context.Context, from, to time.Time, userGroup string) ([]any, error) {
+func (r *Reports) TotalsByMonth(ctx context.Context, from, to time.Time, userGroup string, chargePointIds []string) ([]any, error) {
 	log := r.log.With(
 		slog.Time("from", from),
 		slog.Time("to", to),
 		slog.String("userGroup", userGroup),
+		slog.Int("chargePoints", len(chargePointIds)),
+		slog.Bool("scoped", chargePointIds != nil),
 	)
-	data, err := r.repo.TotalsByMonth(ctx, from, to, userGroup)
+	data, err := r.repo.TotalsByMonth(ctx, from, to, userGroup, chargePointIds)
 	if err != nil {
 		log.Error("totals by month failed", sl.Err(err))
 		return []any{}, nil
@@ -45,13 +47,15 @@ func (r *Reports) TotalsByMonth(ctx context.Context, from, to time.Time, userGro
 	return data, nil
 }
 
-func (r *Reports) TotalsByUsers(ctx context.Context, from, to time.Time, userGroup string) ([]any, error) {
+func (r *Reports) TotalsByUsers(ctx context.Context, from, to time.Time, userGroup string, chargePointIds []string) ([]any, error) {
 	log := r.log.With(
 		slog.Time("from", from),
 		slog.Time("to", to),
 		slog.String("userGroup", userGroup),
+		slog.Int("chargePoints", len(chargePointIds)),
+		slog.Bool("scoped", chargePointIds != nil),
 	)
-	data, err := r.repo.TotalsByUsers(ctx, from, to, userGroup)
+	data, err := r.repo.TotalsByUsers(ctx, from, to, userGroup, chargePointIds)
 	if err != nil {
 		log.Error("totals by users failed", sl.Err(err))
 		return []any{}, nil
@@ -66,13 +70,15 @@ func (r *Reports) TotalsByUsers(ctx context.Context, from, to time.Time, userGro
 	return data, nil
 }
 
-func (r *Reports) TotalsByCharger(ctx context.Context, from, to time.Time, userGroup string) ([]any, error) {
+func (r *Reports) TotalsByCharger(ctx context.Context, from, to time.Time, userGroup string, chargePointIds []string) ([]any, error) {
 	log := r.log.With(
 		slog.Time("from", from),
 		slog.Time("to", to),
 		slog.String("userGroup", userGroup),
+		slog.Int("chargePoints", len(chargePointIds)),
+		slog.Bool("scoped", chargePointIds != nil),
 	)
-	data, err := r.repo.TotalsByCharger(ctx, from, to, userGroup)
+	data, err := r.repo.TotalsByCharger(ctx, from, to, userGroup, chargePointIds)
 	if err != nil {
 		log.Error("totals by charger failed", sl.Err(err))
 		return []any{}, nil
@@ -87,13 +93,15 @@ func (r *Reports) TotalsByCharger(ctx context.Context, from, to time.Time, userG
 	return data, nil
 }
 
-func (r *Reports) TotalsByHour(ctx context.Context, from, to time.Time, userGroup string) ([]any, error) {
+func (r *Reports) TotalsByHour(ctx context.Context, from, to time.Time, userGroup string, chargePointIds []string) ([]any, error) {
 	log := r.log.With(
 		slog.Time("from", from),
 		slog.Time("to", to),
 		slog.String("userGroup", userGroup),
+		slog.Int("chargePoints", len(chargePointIds)),
+		slog.Bool("scoped", chargePointIds != nil),
 	)
-	data, err := r.repo.TotalsByHour(ctx, from, to, userGroup)
+	data, err := r.repo.TotalsByHour(ctx, from, to, userGroup, chargePointIds)
 	if err != nil {
 		log.Error("totals by hour failed", sl.Err(err))
 		return []any{}, nil
@@ -108,15 +116,16 @@ func (r *Reports) TotalsByHour(ctx context.Context, from, to time.Time, userGrou
 	return data, nil
 }
 
-func (r *Reports) PowerStats(ctx context.Context, from, to time.Time, chargePointId, userGroup, groupBy string) ([]*entity.PowerStats, error) {
+func (r *Reports) PowerStats(ctx context.Context, from, to time.Time, chargePointIds []string, userGroup, groupBy string) ([]*entity.PowerStats, error) {
 	log := r.log.With(
 		slog.Time("from", from),
 		slog.Time("to", to),
-		slog.String("chargePointId", chargePointId),
+		slog.Int("chargePoints", len(chargePointIds)),
+		slog.Bool("scoped", chargePointIds != nil),
 		slog.String("userGroup", userGroup),
 		slog.String("groupBy", groupBy),
 	)
-	data, err := r.repo.PowerStats(ctx, from, to, chargePointId, userGroup, groupBy)
+	data, err := r.repo.PowerStats(ctx, from, to, chargePointIds, userGroup, groupBy)
 	if err != nil {
 		log.Error("power stats failed", sl.Err(err))
 		return nil, err
@@ -131,13 +140,14 @@ func (r *Reports) PowerStats(ctx context.Context, from, to time.Time, chargePoin
 	return data, nil
 }
 
-func (r *Reports) StationUptime(ctx context.Context, from, to time.Time, chargePointId string) ([]*entity.StationUptime, error) {
+func (r *Reports) StationUptime(ctx context.Context, from, to time.Time, chargePointIds []string) ([]*entity.StationUptime, error) {
 	log := r.log.With(
 		slog.Time("from", from),
 		slog.Time("to", to),
-		slog.String("chargePointId", chargePointId),
+		slog.Int("chargePoints", len(chargePointIds)),
+		slog.Bool("scoped", chargePointIds != nil),
 	)
-	data, err := r.repo.StationUptime(ctx, from, to, chargePointId)
+	data, err := r.repo.StationUptime(ctx, from, to, chargePointIds)
 	if err != nil {
 		log.Error("station uptime failed", sl.Err(err))
 		return nil, err
@@ -152,11 +162,12 @@ func (r *Reports) StationUptime(ctx context.Context, from, to time.Time, chargeP
 	return data, nil
 }
 
-func (r *Reports) StationStatus(ctx context.Context, chargePointId string) ([]*entity.StationStatus, error) {
+func (r *Reports) StationStatus(ctx context.Context, chargePointIds []string) ([]*entity.StationStatus, error) {
 	log := r.log.With(
-		slog.String("chargePointId", chargePointId),
+		slog.Int("chargePoints", len(chargePointIds)),
+		slog.Bool("scoped", chargePointIds != nil),
 	)
-	data, err := r.repo.StationStatus(ctx, chargePointId)
+	data, err := r.repo.StationStatus(ctx, chargePointIds)
 	if err != nil {
 		log.Error("station status failed", sl.Err(err))
 		return nil, err

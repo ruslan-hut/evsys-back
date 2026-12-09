@@ -445,7 +445,16 @@ func (c *Core) GetConfig(ctx context.Context, name string) (any, error) {
 	return c.repo.GetConfig(ctx, name)
 }
 
+// GetLog reads a log. A location in the filter narrows the logs whose records
+// carry a charge point (sys, errors); the others ignore it without a lookup.
 func (c *Core) GetLog(ctx context.Context, name string, filter *entity.LogFilter) (any, error) {
+	if filter != nil && filter.LocationId != "" && (name == "sys" || name == "errors") {
+		ids, err := c.chargePointScope(ctx, filter.ChargePointId, filter.LocationId)
+		if err != nil {
+			return nil, err
+		}
+		filter.ChargePointIds = ids
+	}
 	return c.repo.ReadLog(ctx, name, filter)
 }
 
@@ -672,6 +681,13 @@ func (c *Core) GetTransactions(ctx context.Context, userId, period string) (any,
 func (c *Core) GetFilteredTransactions(ctx context.Context, user *entity.User, filter *entity.TransactionFilter) (any, error) {
 	if !user.IsPowerUser() {
 		return nil, fmt.Errorf("access denied: insufficient permissions")
+	}
+	if filter.LocationId != "" {
+		ids, err := c.chargePointScope(ctx, filter.ChargePointId, filter.LocationId)
+		if err != nil {
+			return nil, err
+		}
+		filter.ChargePointIds = ids
 	}
 	transactions, err := c.repo.GetFilteredTransactions(ctx, filter)
 	if err != nil {
@@ -953,60 +969,88 @@ func (c *Core) WsRequest(request *entity.UserRequest) error {
 	return nil
 }
 
-func (c *Core) MonthlyStats(ctx context.Context, user *entity.User, from, to time.Time, userGroup string) ([]any, error) {
+func (c *Core) MonthlyStats(ctx context.Context, user *entity.User, from, to time.Time, userGroup, locationId string) ([]any, error) {
 	err := c.checkSubsystemAccess(user, subSystemReports)
 	if err != nil {
 		return nil, err
 	}
-	return c.reports.TotalsByMonth(ctx, from, to, userGroup)
+	ids, err := c.chargePointScope(ctx, "", locationId)
+	if err != nil {
+		return nil, err
+	}
+	return c.reports.TotalsByMonth(ctx, from, to, userGroup, ids)
 }
 
-func (c *Core) UsersStats(ctx context.Context, user *entity.User, from, to time.Time, userGroup string) ([]any, error) {
+func (c *Core) UsersStats(ctx context.Context, user *entity.User, from, to time.Time, userGroup, locationId string) ([]any, error) {
 	err := c.checkSubsystemAccess(user, subSystemReports)
 	if err != nil {
 		return nil, err
 	}
-	return c.reports.TotalsByUsers(ctx, from, to, userGroup)
+	ids, err := c.chargePointScope(ctx, "", locationId)
+	if err != nil {
+		return nil, err
+	}
+	return c.reports.TotalsByUsers(ctx, from, to, userGroup, ids)
 }
 
-func (c *Core) ChargerStats(ctx context.Context, user *entity.User, from, to time.Time, userGroup string) ([]any, error) {
+func (c *Core) ChargerStats(ctx context.Context, user *entity.User, from, to time.Time, userGroup, locationId string) ([]any, error) {
 	err := c.checkSubsystemAccess(user, subSystemReports)
 	if err != nil {
 		return nil, err
 	}
-	return c.reports.TotalsByCharger(ctx, from, to, userGroup)
+	ids, err := c.chargePointScope(ctx, "", locationId)
+	if err != nil {
+		return nil, err
+	}
+	return c.reports.TotalsByCharger(ctx, from, to, userGroup, ids)
 }
 
-func (c *Core) ExportStats(ctx context.Context, user *entity.User, from, to time.Time, userGroup string) ([]any, error) {
+func (c *Core) ExportStats(ctx context.Context, user *entity.User, from, to time.Time, userGroup, locationId string) ([]any, error) {
 	err := c.checkSubsystemAccess(user, subSystemReports)
 	if err != nil {
 		return nil, err
 	}
-	return c.reports.TotalsByHour(ctx, from, to, userGroup)
+	ids, err := c.chargePointScope(ctx, "", locationId)
+	if err != nil {
+		return nil, err
+	}
+	return c.reports.TotalsByHour(ctx, from, to, userGroup, ids)
 }
 
-func (c *Core) PowerStatsReport(ctx context.Context, user *entity.User, from, to time.Time, chargePointId, userGroup, groupBy string) ([]*entity.PowerStats, error) {
+func (c *Core) PowerStatsReport(ctx context.Context, user *entity.User, from, to time.Time, chargePointId, locationId, userGroup, groupBy string) ([]*entity.PowerStats, error) {
 	err := c.checkSubsystemAccess(user, subSystemReports)
 	if err != nil {
 		return nil, err
 	}
-	return c.reports.PowerStats(ctx, from, to, chargePointId, userGroup, groupBy)
+	ids, err := c.chargePointScope(ctx, chargePointId, locationId)
+	if err != nil {
+		return nil, err
+	}
+	return c.reports.PowerStats(ctx, from, to, ids, userGroup, groupBy)
 }
 
-func (c *Core) StationUptimeReport(ctx context.Context, user *entity.User, from, to time.Time, chargePointId string) ([]*entity.StationUptime, error) {
+func (c *Core) StationUptimeReport(ctx context.Context, user *entity.User, from, to time.Time, chargePointId, locationId string) ([]*entity.StationUptime, error) {
 	err := c.checkSubsystemAccess(user, subSystemReports)
 	if err != nil {
 		return nil, err
 	}
-	return c.reports.StationUptime(ctx, from, to, chargePointId)
+	ids, err := c.chargePointScope(ctx, chargePointId, locationId)
+	if err != nil {
+		return nil, err
+	}
+	return c.reports.StationUptime(ctx, from, to, ids)
 }
 
-func (c *Core) StationStatusReport(ctx context.Context, user *entity.User, chargePointId string) ([]*entity.StationStatus, error) {
+func (c *Core) StationStatusReport(ctx context.Context, user *entity.User, chargePointId, locationId string) ([]*entity.StationStatus, error) {
 	err := c.checkSubsystemAccess(user, subSystemReports)
 	if err != nil {
 		return nil, err
 	}
-	return c.reports.StationStatus(ctx, chargePointId)
+	ids, err := c.chargePointScope(ctx, chargePointId, locationId)
+	if err != nil {
+		return nil, err
+	}
+	return c.reports.StationStatus(ctx, ids)
 }
 
 // CreatePreauthorizationOrder creates a new preauthorization order and performs MIT preauthorization via Redsys

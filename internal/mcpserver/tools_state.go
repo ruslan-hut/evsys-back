@@ -78,7 +78,7 @@ func problemsOf(cp *entity.ChargePoint) []problemView {
 // diagnostic detail: on failure the problems simply go without it.
 func (t *tools) disconnectedSince(ctx context.Context, user *entity.User, chargePointId string) map[string]string {
 	since := map[string]string{}
-	statuses, err := t.core.StationStatusReport(ctx, user, chargePointId)
+	statuses, err := t.core.StationStatusReport(ctx, user, chargePointId, "")
 	if err != nil {
 		return since
 	}

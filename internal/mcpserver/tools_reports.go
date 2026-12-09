@@ -42,13 +42,13 @@ func (t *tools) energyReport(ctx context.Context, user *entity.User, in energyRe
 	var rows []any
 	switch groupBy {
 	case "month":
-		rows, err = t.core.MonthlyStats(ctx, user, from, to, group)
+		rows, err = t.core.MonthlyStats(ctx, user, from, to, group, "")
 	case "user":
-		rows, err = t.core.UsersStats(ctx, user, from, to, group)
+		rows, err = t.core.UsersStats(ctx, user, from, to, group, "")
 	case "charger":
-		rows, err = t.core.ChargerStats(ctx, user, from, to, group)
+		rows, err = t.core.ChargerStats(ctx, user, from, to, group, "")
 	case "hour":
-		rows, err = t.core.ExportStats(ctx, user, from, to, group)
+		rows, err = t.core.ExportStats(ctx, user, from, to, group, "")
 	default:
 		return nil, fmt.Errorf("group_by=%q: expected month, user, charger or hour", in.GroupBy)
 	}
@@ -85,7 +85,7 @@ func (t *tools) powerReport(ctx context.Context, user *entity.User, in powerRepo
 	if !ok {
 		return nil, fmt.Errorf("group_by=%q: expected charger, session, hour or day", in.GroupBy)
 	}
-	rows, err := t.core.PowerStatsReport(ctx, user, from, to, strings.TrimSpace(in.ChargePointId), strings.TrimSpace(in.UserGroup), string(grouping))
+	rows, err := t.core.PowerStatsReport(ctx, user, from, to, strings.TrimSpace(in.ChargePointId), "", strings.TrimSpace(in.UserGroup), string(grouping))
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +112,7 @@ func (t *tools) stationUptime(ctx context.Context, user *entity.User, in station
 	if err != nil {
 		return nil, err
 	}
-	stats, err := t.core.StationUptimeReport(ctx, user, from, to, strings.TrimSpace(in.ChargePointId))
+	stats, err := t.core.StationUptimeReport(ctx, user, from, to, strings.TrimSpace(in.ChargePointId), "")
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +133,7 @@ type stationStatusInput struct {
 }
 
 func (t *tools) stationStatus(ctx context.Context, user *entity.User, in stationStatusInput) (any, error) {
-	stats, err := t.core.StationStatusReport(ctx, user, strings.TrimSpace(in.ChargePointId))
+	stats, err := t.core.StationStatusReport(ctx, user, strings.TrimSpace(in.ChargePointId), "")
 	if err != nil {
 		return nil, err
 	}

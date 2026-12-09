@@ -10,6 +10,12 @@ type TransactionFilter struct {
 	IdTag         string     // Filter by RFID tag ID
 	ChargePointId string     // Filter by charge point identifier
 	WithError     bool       // Filter transactions with non-empty payment_error
+	// LocationId keeps the charge points of one location; core resolves it
+	// into ChargePointIds.
+	LocationId string
+	// ChargePointIds, when not nil, replaces ChargePointId: only these charge
+	// points, none at all if empty.
+	ChargePointIds []string
 	// Limit caps the number of transactions returned, newest first; 0 means
 	// no cap. Not part of HasFilters: the REST API never sets it.
 	Limit int64
@@ -20,7 +26,7 @@ type TransactionFilter struct {
 
 // HasFilters returns true if any filter is set
 func (f *TransactionFilter) HasFilters() bool {
-	return f.From != nil || f.To != nil || f.Username != "" || f.IdTag != "" || f.ChargePointId != "" || f.WithError
+	return f.From != nil || f.To != nil || f.Username != "" || f.IdTag != "" || f.ChargePointId != "" || f.WithError || f.LocationId != ""
 }
 
 type Transaction struct {

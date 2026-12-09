@@ -58,7 +58,7 @@ type Repository interface {
 	GetAllLocations(ctx context.Context) ([]*entity.Location, error)
 	GetUsers(ctx context.Context) ([]*entity.User, error)
 	GetDefaultPaymentPlan(ctx context.Context) (*entity.PaymentPlan, error)
-	StationUptime(ctx context.Context, from, to time.Time, chargePointId string) ([]*entity.StationUptime, error)
+	StationUptime(ctx context.Context, from, to time.Time, chargePointIds []string) ([]*entity.StationUptime, error)
 	ErrorSummary(ctx context.Context, from, to time.Time, chargePointId string) ([]*entity.ErrorSummary, error)
 	ReadLog(ctx context.Context, name string, filter *entity.LogFilter) (any, error)
 	GetFilteredTransactions(ctx context.Context, filter *entity.TransactionFilter) ([]*entity.Transaction, error)

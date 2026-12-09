@@ -41,6 +41,7 @@ func Log(logger *slog.Logger, handler Helper) http.HandlerFunc {
 		log := web.Log(ctx, logger, "handlers.helper",
 			slog.String("name", name),
 			slog.String("charger", filter.ChargePointId),
+			slog.String("location", filter.LocationId),
 		)
 
 		data, err := handler.GetLog(ctx, name, filter)
@@ -75,6 +76,7 @@ func parseLogFilter(r *http.Request) *entity.LogFilter {
 	}
 
 	filter.ChargePointId = r.URL.Query().Get("charge_point_id")
+	filter.LocationId = r.URL.Query().Get("location_id")
 
 	if limitStr := r.URL.Query().Get("limit"); limitStr != "" {
 		if limit, err := strconv.ParseInt(limitStr, 10, 64); err == nil && limit > 0 {

@@ -20,7 +20,7 @@ type Repository interface {
 
 // ReportSource produces aggregated session totals grouped by charger.
 type ReportSource interface {
-	TotalsByCharger(ctx context.Context, from, to time.Time, userGroup string) ([]any, error)
+	TotalsByCharger(ctx context.Context, from, to time.Time, userGroup string, chargePointIds []string) ([]any, error)
 }
 
 // Sender delivers a single transactional email.
@@ -137,7 +137,7 @@ func (s *Service) RunOnce(ctx context.Context, period string) error {
 		key := cacheKey{group: sub.UserGroup}
 		lines, ok := cache[key]
 		if !ok {
-			raw, err := s.reports.TotalsByCharger(ctx, from, to, sub.UserGroup)
+			raw, err := s.reports.TotalsByCharger(ctx, from, to, sub.UserGroup, nil)
 			if err != nil {
 				s.log.Error("load report failed",
 					slog.String("group", sub.UserGroup),
@@ -191,7 +191,7 @@ func (s *Service) SendTest(ctx context.Context, to string) error {
 // range, but ignores the Enabled flag.
 func (s *Service) SendNow(ctx context.Context, sub *entity.MailSubscription) error {
 	from, to := periodRange(s.now(), sub.Period)
-	raw, err := s.reports.TotalsByCharger(ctx, from, to, sub.UserGroup)
+	raw, err := s.reports.TotalsByCharger(ctx, from, to, sub.UserGroup, nil)
 	if err != nil {
 		return fmt.Errorf("load report: %w", err)
 	}

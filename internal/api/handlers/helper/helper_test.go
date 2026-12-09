@@ -10,12 +10,13 @@ import (
 
 func TestParseLogFilter(t *testing.T) {
 	tests := []struct {
-		name    string
-		query   string
-		from    string
-		to      string
-		charger string
-		limit   int64
+		name     string
+		query    string
+		from     string
+		to       string
+		charger  string
+		location string
+		limit    int64
 	}{
 		{
 			name:  "empty query",
@@ -49,6 +50,17 @@ func TestParseLogFilter(t *testing.T) {
 			limit:   500,
 		},
 		{
+			name:     "location",
+			query:    "location_id=loc1",
+			location: "loc1",
+		},
+		{
+			name:     "charger and location",
+			query:    "charge_point_id=CP001&location_id=loc1",
+			charger:  "CP001",
+			location: "loc1",
+		},
+		{
 			name:  "invalid limit is ignored",
 			query: "limit=none",
 		},
@@ -71,6 +83,9 @@ func TestParseLogFilter(t *testing.T) {
 			}
 			if filter.ChargePointId != tt.charger {
 				t.Errorf("charge point: got %q, want %q", filter.ChargePointId, tt.charger)
+			}
+			if filter.LocationId != tt.location {
+				t.Errorf("location: got %q, want %q", filter.LocationId, tt.location)
 			}
 			if filter.Limit != tt.limit {
 				t.Errorf("limit: got %d, want %d", filter.Limit, tt.limit)
