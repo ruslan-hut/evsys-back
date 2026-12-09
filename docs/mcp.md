@@ -259,6 +259,17 @@ results: Wh, W, A, V, cents of EUR.
 | `list_user_tags` | RFID tags with owner and note. |
 | `payment_retry_queue` | Failed payments waiting for retry. |
 | `webhook_status` | Webhook subscriber counters and recent failed deliveries. |
+| `energy_sites` | gok sites (one agent with its batteries) and the EVSys locations they serve, sites without a location included. |
+| `site_energy_now` | Batteries (SoC, power), PV, grid, site load now; EVSys sessions charging at the site's locations; active alarms; freshness. `location_id` or `site`. |
+| `site_energy_report` | Totals of PV, load, import, export, battery charge and discharge, EVSys charging energy, and a 15m / 1h / local-day series with the charging power per interval. `location_id` or `site`, `from`, `to`, `bucket`. |
+| `site_energy_balance` | What covered the EVSys charging: PV, battery or grid, split per 15 min in proportion to the site's sources. Up to 31 days. |
+| `battery_sessions` | Battery charge/discharge sessions with energy, SoC, price and cost in cents, totals per battery. `limit` default 100, max 500, `offset`. |
+
+The energy tools read gok-cs (see [Site energy](#site-energy-gok-cs)) and
+take dates of the site's local calendar, not UTC: `from=2026-12-08` is
+00:00 Madrid time. A site is named by `location_id`, or by `site` - a
+location id, gok agent id or site name - for the gok sites that serve no
+EVSys location (Merce 5, Casa Sapena).
 
 What the tools never return: passwords, API tokens, card tokens
 (`identifier`, `merchant_cof_txnid`) and webhook subscriber secrets.
@@ -269,6 +280,45 @@ context is worse than an error.
 
 The server is stateless (no MCP sessions): each call stands alone, so a
 backend restart does not break a connected client.
+
+## Site energy (gok-cs)
+
+Batteries, PV and grid stay in gok-cs; evsys-back reads its read-only service
+API (`/api/svc/v1`, gok-pi `doc/service-api.md`) with the service token and
+stores nothing. `impl/gok` is the client; `impl/core/energy.go` puts the
+EVSys charging next to it. The same data serve the console under
+`/api/v1/energy/*` (openapi.yaml, tag Energy).
+
+```yaml
+gok:
+  enabled: true
+  url: https://bat.wattbrews.es       # gok-cs
+  token: "${GOK_SERVICE_TOKEN}"       # = service_token of gok-cs
+  timeout: 5                           # seconds per request
+```
+
+- **Mapping.** A location belongs to the gok site whose `evsys_location_ids`
+  (the charger links in gok-pi) contain it. Nothing is duplicated in this
+  config. A location claimed by two sites is refused with both names.
+- **Caching.** The site list is reused 5 minutes, the readings of a site 15
+  seconds; failures are not cached.
+- **gok-cs not answering** (no answer, timeout, 5xx, refused token) is an
+  error - REST 502, a tool error in MCP - never zeros. An unknown site is
+  404; without the `gok` block the endpoints answer 503.
+- **Charging figures.** The power of EVSys sessions is read in 15 minute
+  steps (`LocationLoad`, the dashboard's aggregation) and added to the gok
+  interval holding each step; `energy_wh` of a period counts only the part
+  of a session inside it. `sessions` / `sessions_energy_wh` are the sessions
+  that finished in the period, by their meters.
+- **Balance.** In every 15 minute interval each consumer of the site is
+  taken to draw the same mix of PV, battery discharge and grid import, in
+  proportion to their mean powers; the charging energy of the interval is
+  split by that mix. It cannot see inside an interval or which circuit feeds
+  the chargers, and with several batteries it uses their net power. The
+  charging energy is integrated from the sessions' power per minute: an
+  estimate, close to but not the same as their meters. Charging in intervals without site data is `unattributed_wh`.
+- **Units.** As in the other tools: W, Wh, %, cents of EUR, UTC times; gok-cs
+  sends kWh and EUR, converted here.
 
 ## Storage
 

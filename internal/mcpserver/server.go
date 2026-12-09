@@ -40,6 +40,8 @@ Where to start:
 - Technical analysis: get_charge_point, read_log (sys = OCPP messages from charge points, back = this backend, pay = payments, errors = connector errors), error_summary, station_uptime, station_status, get_transaction (meter values: power, voltage, current, current offered by the charger).
 - Workload analysis: energy_report, power_report, site_concurrency, search_transactions.
 
+- Batteries, PV and grid of the sites (from gok-cs): energy_sites, site_energy_now, site_energy_report, site_energy_balance (what covered the charging: PV, battery, grid), battery_sessions. Sites are found by location_id, or by site (agent id or name) for the gok sites without an EVSys location. Their from/to dates are local days of the site.
+
 Connector status is the last one the charge point reported; when is_online is false it may be stale. Transaction power_limit is the amperage the load balancer assigned to the session, not a power figure.`
 
 // Core is the data the tools read; implemented by impl/core.
@@ -67,6 +69,12 @@ type Core interface {
 	GetPaymentRetryQueue(ctx context.Context, author *entity.User) ([]*entity.PaymentRetryView, error)
 	GetWebhookHealth(ctx context.Context, author *entity.User) ([]*entity.WebhookHealthView, error)
 	ListWebhookFailures(ctx context.Context, author *entity.User) ([]*entity.WebhookDeliveryView, error)
+
+	EnergySites(ctx context.Context, user *entity.User) ([]*entity.EnergySite, error)
+	EnergyNow(ctx context.Context, user *entity.User, q *entity.EnergyQuery) (*entity.EnergyNow, error)
+	EnergySeries(ctx context.Context, user *entity.User, q *entity.EnergyQuery) (*entity.EnergySeries, error)
+	EnergySummary(ctx context.Context, user *entity.User, q *entity.EnergyQuery, withBalance bool) (*entity.EnergySummary, error)
+	BatterySessions(ctx context.Context, user *entity.User, q *entity.EnergyQuery) (*entity.BatterySessions, error)
 }
 
 // TokenVerifier resolves a bearer token to the user it acts for; implemented

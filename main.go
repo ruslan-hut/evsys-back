@@ -10,6 +10,7 @@ import (
 	"evsys-back/impl/core"
 	"evsys-back/impl/database"
 	databasemock "evsys-back/impl/database-mock"
+	"evsys-back/impl/gok"
 	"evsys-back/impl/holded"
 	"evsys-back/impl/mail"
 	"evsys-back/impl/oauth"
@@ -135,6 +136,20 @@ func main() {
 			TreasuryId:   conf.Holded.TreasuryId,
 			Description:  conf.Holded.Description,
 		})
+	}
+
+	if conf.Gok.Enabled {
+		client, err := gok.New(gok.Config{
+			Url:     conf.Gok.Url,
+			Token:   conf.Gok.Token,
+			Timeout: time.Duration(conf.Gok.Timeout) * time.Second,
+		})
+		if err != nil {
+			log.Error("gok client, site energy off", sl.Err(err))
+		} else {
+			log.With(slog.String("url", conf.Gok.Url), sl.Secret("token", conf.Gok.Token)).Info("site energy from gok-cs on")
+			coreHandler.SetGok(client)
+		}
 	}
 
 	var mailService *mail.Service

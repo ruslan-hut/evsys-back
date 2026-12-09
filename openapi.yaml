@@ -31,6 +31,8 @@ tags:
     description: Statistics and reports
   - name: Config
     description: Configuration endpoints
+  - name: Energy
+    description: Batteries, PV and grid of the sites (from gok-cs) next to the charging
   - name: OAuth
     description: OAuth for configured clients (gok-pi); MCP endpoints are in docs/mcp.md
 
@@ -1331,6 +1333,194 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /energy/sites:
+    get:
+      tags: [Energy]
+      summary: gok sites and the locations they serve
+      description: >-
+        Batteries, PV and grid come from gok-cs (read only, nothing stored
+        here). A site is one gok agent with its batteries. Admins and
+        operators only.
+      operationId: energySites
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Sites, by name
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EnergySite'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '502':
+          $ref: '#/components/responses/EnergyUnavailable'
+        '503':
+          $ref: '#/components/responses/EnergyNotConfigured'
+
+  /energy/{id}/now:
+    get:
+      tags: [Energy]
+      summary: A site's state now
+      description: >-
+        Batteries, PV, grid and site load from gok-cs (cached 15 s), the
+        EVSys sessions running at the site's locations and their power,
+        active alarms. `fresh` is false when the readings are over a minute
+        old, the agent is offline or a battery unreachable.
+      operationId: energyNow
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EnergySiteId'
+      responses:
+        '200':
+          description: State now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnergyNow'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '502':
+          $ref: '#/components/responses/EnergyUnavailable'
+        '503':
+          $ref: '#/components/responses/EnergyNotConfigured'
+
+  /energy/{id}/series:
+    get:
+      tags: [Energy]
+      summary: A site's powers per interval, for a chart
+      description: >-
+        Mean powers per interval over the minutes with data, SoC at the
+        interval's end, coverage, and the EVSys charging in the same
+        interval (`chargers_w`, `chargers_wh`; absent for a site without
+        locations). 1d intervals are local days of the site (23/25 h on DST
+        days). At most 366 days.
+      operationId: energySeries
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EnergySiteId'
+        - $ref: '#/components/parameters/EnergyFrom'
+        - $ref: '#/components/parameters/EnergyTo'
+        - name: bucket
+          in: query
+          description: Interval; default 1h up to three days, 1d beyond
+          schema:
+            type: string
+            enum: [15m, 1h, 1d]
+      responses:
+        '200':
+          description: Series
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnergySeries'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '502':
+          $ref: '#/components/responses/EnergyUnavailable'
+        '503':
+          $ref: '#/components/responses/EnergyNotConfigured'
+
+  /energy/{id}/summary:
+    get:
+      tags: [Energy]
+      summary: A site's energy totals, charging and its sources
+      description: >-
+        Energy of the site and of each battery over the period, the EVSys
+        charging at its locations (`energy_wh` integrated from session power
+        inside the period; `sessions`, `sessions_energy_wh` of the sessions
+        finished in it), and `balance`: the charging split by source - PV,
+        battery discharge, grid import - in proportion to the site's sources
+        in every 15 minute interval. The balance needs a period of at most
+        31 days, otherwise it is null and `balance_note` says why. At most
+        366 days.
+      operationId: energySummary
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EnergySiteId'
+        - $ref: '#/components/parameters/EnergyFrom'
+        - $ref: '#/components/parameters/EnergyTo'
+      responses:
+        '200':
+          description: Summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnergySummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '502':
+          $ref: '#/components/responses/EnergyUnavailable'
+        '503':
+          $ref: '#/components/responses/EnergyNotConfigured'
+
+  /energy/{id}/sessions:
+    get:
+      tags: [Energy]
+      summary: A site's battery sessions with price
+      description: >-
+        Charge and discharge sessions that started in the period, newest
+        first, with totals per battery. Cost in cents of EUR, signed: a
+        discharge is income (+), a charge an expense (-).
+      operationId: energySessions
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EnergySiteId'
+        - $ref: '#/components/parameters/EnergyFrom'
+        - $ref: '#/components/parameters/EnergyTo'
+        - name: limit
+          in: query
+          description: Default 100, at most 500
+          schema:
+            type: integer
+        - name: offset
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: One page of sessions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatterySessions'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '502':
+          $ref: '#/components/responses/EnergyUnavailable'
+        '503':
+          $ref: '#/components/responses/EnergyNotConfigured'
+
   /oauth/userinfo:
     get:
       tags: [OAuth]
@@ -1384,6 +1574,29 @@ components:
       description: OAuth access token (`evsys_at_...`) issued by /oauth/token
 
   parameters:
+    EnergySiteId:
+      name: id
+      in: path
+      required: true
+      description: >-
+        An EVSys location id, or for a site that serves no location its gok
+        agent id or name
+      schema:
+        type: string
+    EnergyFrom:
+      name: from
+      in: query
+      description: >-
+        RFC 3339, or a date of the site's local calendar (that day's start);
+        a date alone in from means that one day. Default today 00:00 local
+      schema:
+        type: string
+    EnergyTo:
+      name: to
+      in: query
+      description: RFC 3339, or a local date (the whole day). Default now; never later than now
+      schema:
+        type: string
     LocationId:
       name: location_id
       in: query
@@ -1422,6 +1635,18 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+    EnergyUnavailable:
+      description: gok-cs did not answer - no data, not zeros
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    EnergyNotConfigured:
+      description: This service has no gok-cs connection configured
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     InternalError:
       description: Internal server error
       content:
@@ -1430,6 +1655,214 @@ components:
             $ref: '#/components/schemas/Error'
 
   schemas:
+    EnergySiteRef:
+      type: object
+      properties:
+        agent_id: {type: string}
+        name: {type: string}
+        location_ids: {type: array, items: {type: string}}
+        timezone: {type: string, example: Europe/Madrid}
+    EnergySite:
+      type: object
+      properties:
+        agent_id: {type: string}
+        name: {type: string}
+        timezone: {type: string}
+        online: {type: boolean}
+        telemetry_stalled: {type: boolean}
+        last_seen: {type: string, format: date-time, nullable: true}
+        locations:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: string}
+              name: {type: string}
+        batteries:
+          type: array
+          items:
+            type: object
+            properties:
+              name: {type: string}
+              driver: {type: string}
+              enabled: {type: boolean}
+              capacity_wh: {type: number, nullable: true}
+    EnergyReadings:
+      type: object
+      description: W; battery_w + discharge / - charge, grid_import_w + import / - export; null without data
+      properties:
+        soc: {type: number, nullable: true, description: "%"}
+        battery_w: {type: number, nullable: true}
+        pv_w: {type: number, nullable: true}
+        grid_import_w: {type: number, nullable: true}
+        load_w: {type: number, nullable: true}
+    EnergyAlarm:
+      type: object
+      properties:
+        kind: {type: string, enum: [agent_offline, telemetry_stalled, battery_unreachable]}
+        battery: {type: string}
+        detail: {type: string}
+        started_at: {type: string, format: date-time}
+        ended_at: {type: string, format: date-time, nullable: true}
+        active: {type: boolean}
+    EnergyNow:
+      allOf:
+        - $ref: '#/components/schemas/EnergyReadings'
+        - type: object
+          properties:
+            site: {$ref: '#/components/schemas/EnergySiteRef'}
+            online: {type: boolean}
+            telemetry_stalled: {type: boolean}
+            fresh: {type: boolean}
+            measured_at: {type: string, format: date-time, nullable: true}
+            server_time: {type: string, format: date-time}
+            chargers:
+              type: object
+              nullable: true
+              description: EVSys sessions running at the site's locations; null for a site without locations
+              properties:
+                sessions: {type: integer}
+                power_w: {type: number}
+            batteries:
+              type: array
+              items:
+                allOf:
+                  - $ref: '#/components/schemas/EnergyReadings'
+                  - type: object
+                    properties:
+                      battery: {type: string}
+                      dischargeable_wh: {type: number, nullable: true}
+                      mode: {type: string}
+                      status: {type: string}
+                      measured_at: {type: string, format: date-time, nullable: true}
+                      fresh: {type: boolean}
+            alarms:
+              type: array
+              items: {$ref: '#/components/schemas/EnergyAlarm'}
+    EnergyPoint:
+      type: object
+      properties:
+        start: {type: string, format: date-time}
+        end: {type: string, format: date-time}
+        pv_w: {type: number, nullable: true}
+        load_w: {type: number, nullable: true}
+        battery_w: {type: number, nullable: true}
+        grid_import_w: {type: number, nullable: true}
+        soc_end: {type: number, nullable: true}
+        coverage: {type: number, description: share of the interval's minutes with data, 0..1}
+        chargers_w: {type: number, description: mean EVSys charging power over the interval; absent without locations}
+        chargers_wh: {type: number, description: EVSys charging energy in the interval; absent without locations}
+    EnergySeries:
+      type: object
+      properties:
+        site: {$ref: '#/components/schemas/EnergySiteRef'}
+        bucket: {type: string, enum: [15m, 1h, 1d]}
+        from: {type: string, format: date-time}
+        to: {type: string, format: date-time}
+        points:
+          type: array
+          items: {$ref: '#/components/schemas/EnergyPoint'}
+        batteries:
+          type: array
+          items:
+            type: object
+            properties:
+              battery: {type: string}
+              points:
+                type: array
+                items: {$ref: '#/components/schemas/EnergyPoint'}
+    EnergyFigures:
+      type: object
+      description: Wh over the period; not extrapolated over gaps (see coverage)
+      properties:
+        pv_wh: {type: number}
+        load_wh: {type: number}
+        import_wh: {type: number}
+        export_wh: {type: number}
+        charge_wh: {type: number}
+        discharge_wh: {type: number}
+        grid_charge_wh: {type: number, description: part of the charge taken while the site imported}
+        soc_min: {type: number}
+        soc_max: {type: number}
+        soc_end: {type: number}
+        minutes: {type: integer}
+        expected_minutes: {type: integer}
+        coverage: {type: number}
+    EnergySummary:
+      type: object
+      properties:
+        site: {$ref: '#/components/schemas/EnergySiteRef'}
+        from: {type: string, format: date-time}
+        to: {type: string, format: date-time}
+        totals: {$ref: '#/components/schemas/EnergyFigures'}
+        batteries:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/EnergyFigures'
+              - type: object
+                properties:
+                  battery: {type: string}
+        chargers:
+          type: object
+          nullable: true
+          properties:
+            energy_wh: {type: number, description: integrated from session power inside the period}
+            sessions: {type: integer, description: sessions finished in the period}
+            sessions_energy_wh: {type: integer, description: their energy by meter}
+        balance:
+          type: object
+          nullable: true
+          properties:
+            chargers_wh: {type: number}
+            from_pv_wh: {type: number}
+            from_battery_wh: {type: number}
+            from_grid_wh: {type: number}
+            unattributed_wh: {type: number, description: charging in intervals without site data}
+            pv_share: {type: number, nullable: true}
+            battery_share: {type: number, nullable: true}
+            grid_share: {type: number, nullable: true}
+        balance_note: {type: string}
+    BatterySessions:
+      type: object
+      properties:
+        site: {$ref: '#/components/schemas/EnergySiteRef'}
+        from: {type: string, format: date-time}
+        to: {type: string, format: date-time}
+        summaries:
+          type: array
+          items:
+            type: object
+            properties:
+              battery: {type: string}
+              charge_wh: {type: number}
+              charge_cost_cents: {type: number}
+              discharge_wh: {type: number}
+              discharge_cost_cents: {type: number}
+              net_cost_cents: {type: number}
+              active_charge: {type: boolean}
+              active_discharge: {type: boolean}
+        sessions:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: integer}
+              battery: {type: string}
+              type: {type: string, enum: [charge, discharge]}
+              started_at: {type: string, format: date-time}
+              ended_at: {type: string, format: date-time, nullable: true}
+              duration_min: {type: number}
+              energy_wh: {type: number}
+              avg_power_w: {type: number}
+              peak_power_w: {type: number}
+              soc_start: {type: number}
+              soc_end: {type: number}
+              avg_price_eur_mwh: {type: number}
+              cost_cents: {type: number}
+        total: {type: integer}
+        limit: {type: integer}
+        offset: {type: integer}
     OAuthUserInfo:
       type: object
       properties:

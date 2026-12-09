@@ -5,6 +5,7 @@ import (
 	"evsys-back/config"
 	"evsys-back/internal/api/handlers/aireport"
 	centralsystem "evsys-back/internal/api/handlers/central-system"
+	"evsys-back/internal/api/handlers/energy"
 	"evsys-back/internal/api/handlers/helper"
 	"evsys-back/internal/api/handlers/invoices"
 	"evsys-back/internal/api/handlers/locations"
@@ -65,6 +66,7 @@ type Core interface {
 	mail.Handler
 	aireport.Handler
 	webhooks.Handler
+	energy.Handler
 	mcpserver.Core
 
 	websocket.Core
@@ -85,6 +87,9 @@ const (
 	// aiTimeout bounds the AI analysis endpoints, in seconds: the connection
 	// test waits for OpenAI. Runs themselves go on in the background.
 	aiTimeout = 120
+	// energyTimeout bounds the energy endpoints, in seconds: they wait for
+	// gok-cs and add the charging load from MongoDB.
+	energyTimeout = 30
 )
 
 // NewServer builds the HTTP server. oauth may be nil, which leaves the MCP
@@ -134,6 +139,19 @@ func NewServer(conf *config.Config, log *slog.Logger, core Core, oauth OAuth) *S
 		r.Get("/api/v1/ai/reports/{id}", aireport.Get(log, core))
 		r.Get("/api/v1/ai/reports/{id}/preview", aireport.Preview(log, core))
 		r.Get("/api/v1/ai/usage", aireport.Usage(log, core))
+	})
+
+	// energy of the sites, staff only; gok-cs answers first
+	router.Group(func(r chi.Router) {
+		r.Use(timeout.Timeout(energyTimeout))
+		r.Use(authenticate.New(log, core))
+		r.Use(authorize.RequirePowerUser(log))
+
+		r.Get("/api/v1/energy/sites", energy.Sites(log, core))
+		r.Get("/api/v1/energy/{id}/now", energy.Now(log, core))
+		r.Get("/api/v1/energy/{id}/series", energy.Series(log, core))
+		r.Get("/api/v1/energy/{id}/summary", energy.Summary(log, core))
+		r.Get("/api/v1/energy/{id}/sessions", energy.Sessions(log, core))
 	})
 
 	router.Group(func(router chi.Router) {

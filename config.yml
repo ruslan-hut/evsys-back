@@ -48,6 +48,11 @@ openai:
   api_key: ""
   api_url: "https://api.openai.com/v1"
   timeout: 300
+gok:
+  enabled: false
+  url: "http://localhost:8080"
+  token: ""
+  timeout: 5
 mcp:
   enabled: false
   public_url: "http://localhost:5500"

@@ -41,6 +41,11 @@ brevo:
   api_url: ${BREVO_API_URL}
 openai:
   api_key: ${OPENAI_API_KEY}
+gok:
+  enabled: ${GOK_ENABLED}
+  url: ${GOK_URL}
+  token: "${GOK_SERVICE_TOKEN}"
+  timeout: 5
 mcp:
   enabled: ${MCP_ENABLED}
   public_url: ${MCP_PUBLIC_URL}

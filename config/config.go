@@ -81,6 +81,15 @@ type Config struct {
 		// Timeout bounds one request, in seconds.
 		Timeout int `yaml:"timeout" env-default:"300"`
 	} `yaml:"openai"`
+	// Gok reads the battery and PV data of the gok sites from the service API
+	// of gok-cs (/api/svc/v1). The token lives here only.
+	Gok struct {
+		Enabled bool   `yaml:"enabled" env-default:"false"`
+		Url     string `yaml:"url" env-default:""`
+		Token   string `yaml:"token" env-default:""`
+		// Timeout bounds one request, in seconds.
+		Timeout int `yaml:"timeout" env-default:"5"`
+	} `yaml:"gok"`
 	Mcp struct {
 		Enabled bool `yaml:"enabled" env-default:"false"`
 		// PublicUrl is the externally reachable origin of this backend, as MCP

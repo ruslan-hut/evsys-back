@@ -38,6 +38,10 @@ type fakeCore struct {
 	lastGroupBy   string
 	lastMinSess   int
 	lastMaxSegs   int
+
+	energy      fakeEnergy
+	lastEnergy  *entity.EnergyQuery
+	lastBalance bool
 }
 
 func (f *fakeCore) InspectLocations(_ context.Context, _ *entity.User) ([]*entity.Location, error) {

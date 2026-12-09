@@ -53,6 +53,23 @@ func (t *tools) register(s *mcp.Server) {
 		"Per location: when sessions overlapped, the most charging at once, the peak amperage the load balancer assigned and the peak power the site actually drew, with the timeline of overlapping segments.",
 		t.siteConcurrency)
 
+	// sites: batteries, PV and grid from gok-cs
+	addTool(t, s, "energy_sites", "Energy sites",
+		"The gok sites - one agent each, with its batteries - and the EVSys locations they serve. Includes sites without a location, reachable by agent id or name.",
+		t.energySites)
+	addTool(t, s, "site_energy_now", "Site energy now",
+		"Batteries (SoC, power), PV, grid and the site's load right now, the EVSys sessions charging at its locations with their power, active alarms, and how fresh the readings are.",
+		t.siteEnergyNow)
+	addTool(t, s, "site_energy_report", "Site energy report",
+		"A site's energy over a period: totals of PV, load, grid import and export, battery charge and discharge, the EVSys charging energy, and a series of mean powers per 15m, 1h or local day with the charging power in each interval.",
+		t.siteEnergyReport)
+	addTool(t, s, "site_energy_balance", "Site energy balance",
+		"Estimates what covered the EVSys charging of a site over a period (up to 31 days): PV, battery or grid, split per 15 minutes in proportion to the site's sources. See the note for the method and its limits.",
+		t.siteEnergyBalance)
+	addTool(t, s, "battery_sessions", "Battery sessions",
+		"Charge and discharge sessions of a site's batteries with energy, SoC, mean electricity price and cost, plus totals per battery.",
+		t.batterySessions)
+
 	// administration
 	addTool(t, s, "list_users", "List users",
 		"User accounts with role, access level, group and last activity. Admins only.",

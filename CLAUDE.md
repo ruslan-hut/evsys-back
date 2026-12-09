@@ -259,6 +259,19 @@ stored in MongoDB. Collections `ai_settings`, `ai_reports`, `ai_usage`. Every
 request is recorded with its cost; model prices live in `entity.AIModels()` -
 update them when OpenAI reprices. See [docs/ai-report.md](docs/ai-report.md).
 
+## Site Energy (gok-cs)
+
+Batteries, PV and grid of the sites are read from gok-cs (`impl/gok`, config
+block `gok`, secret `GOK_SERVICE_TOKEN`, vars `GOK_ENABLED`, `GOK_URL`) and
+never stored here. `impl/core/energy.go` resolves a site by EVSys location
+(gok's `evsys_location_ids`) or by agent id/name, reads dates in the site's
+local calendar, and adds the charging load of its locations. MCP tools
+`energy_sites`, `site_energy_*`, `battery_sessions`; REST `GET
+/api/v1/energy/sites` and `/api/v1/energy/{id}/now|series|summary|sessions`
+(power users, 30 s timeout). gok-cs failing must surface as
+`entity.ErrEnergyUnavailable` (502), never as zeros. See
+[docs/mcp.md](docs/mcp.md#site-energy-gok-cs).
+
 ## Site Concurrency Report
 
 `GET /api/v1/report/concurrency?from=&to=&location_id=&min_sessions=` answers,
