@@ -130,12 +130,22 @@ func (c *Core) findEnergySite(ctx context.Context, q *entity.EnergyQuery) (*ener
 				match = append(match, s)
 			}
 		}
-		for _, s := range sites {
-			if len(match) > 0 {
-				break
+		if len(match) == 0 {
+			for _, s := range sites {
+				if strings.EqualFold(strings.TrimSpace(s.Name), key) {
+					match = append(match, s)
+				}
 			}
-			if strings.EqualFold(strings.TrimSpace(s.Name), key) {
-				match = append(match, s)
+			if len(match) > 1 {
+				ids := make([]string, 0, len(match))
+				for _, s := range match {
+					state := "offline"
+					if s.Online {
+						state = "online"
+					}
+					ids = append(ids, s.AgentId+" "+state)
+				}
+				return nil, queryError("several gok sites are named %q (%s): give the agent id", key, strings.Join(ids, ", "))
 			}
 		}
 		if len(match) == 0 {

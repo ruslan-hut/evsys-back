@@ -174,7 +174,9 @@ func TestEnergyPeriod(t *testing.T) {
 func TestFindEnergySite(t *testing.T) {
 	shared := gok.Site{AgentId: "other", Name: "Other", EVSysLocationIds: []string{"SHARED"}}
 	shared2 := gok.Site{AgentId: "other2", Name: "Other 2", EVSysLocationIds: []string{"SHARED"}}
-	g := &fakeGok{sites: []gok.Site{elpSite, merceSite, shared, shared2}}
+	twin1 := gok.Site{AgentId: "twin-old", Name: "Twin"}
+	twin2 := gok.Site{AgentId: "twin-new", Name: "Twin", Online: true}
+	g := &fakeGok{sites: []gok.Site{elpSite, merceSite, shared, shared2, twin1, twin2}}
 	c := newEnergyCore(g, nil, nil)
 
 	tests := []struct {
@@ -191,6 +193,8 @@ func TestFindEnergySite(t *testing.T) {
 		{name: "location id is not a name", q: entity.EnergyQuery{LocationId: "Merce 5"}, notFound: true},
 		{name: "unknown", q: entity.EnergyQuery{Site: "nowhere"}, notFound: true},
 		{name: "nothing given", q: entity.EnergyQuery{}, wantErr: "required"},
+		{name: "name of several sites", q: entity.EnergyQuery{Site: "twin"}, wantErr: "twin-old offline, twin-new online"},
+		{name: "agent of a shared name", q: entity.EnergyQuery{Site: "twin-new"}, wantAgent: "twin-new"},
 		{name: "two sites for a location", q: entity.EnergyQuery{LocationId: "SHARED"}, wantErr: "several gok sites"},
 	}
 	for _, tt := range tests {
