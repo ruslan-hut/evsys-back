@@ -96,7 +96,25 @@ type Config struct {
 		// RequestTimeout bounds one MCP request, in seconds. Reports over long
 		// periods outrun the 5 second budget of the REST API.
 		RequestTimeout int `yaml:"request_timeout" env-default:"60"`
+		// Clients are fixed confidential clients of other services that sign
+		// staff in with their EVSys accounts (gok-pi). Each is bound to its
+		// own resource; a client without a secret is left out.
+		Clients []OAuthClient `yaml:"clients"`
 	} `yaml:"mcp"`
+}
+
+// OAuthClient is one entry of mcp.clients.
+type OAuthClient struct {
+	ClientId     string   `yaml:"client_id"`
+	ClientName   string   `yaml:"client_name"`
+	Secret       string   `yaml:"secret"`
+	RedirectUris []string `yaml:"redirect_uris"`
+	// Resource is the audience of the client's tokens, e.g.
+	// https://bat.wattbrews.es.
+	Resource   string `yaml:"resource"`
+	FirstParty bool   `yaml:"first_party"`
+	// AccessTokenTTL is in minutes, at most 60; 0 takes mcp.access_token_ttl.
+	AccessTokenTTL int `yaml:"access_token_ttl"`
 }
 
 var instance *Config

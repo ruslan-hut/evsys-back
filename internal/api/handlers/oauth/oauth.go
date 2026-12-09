@@ -18,6 +18,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -34,6 +35,7 @@ type Service interface {
 	Consent(ctx context.Context, requestId string, user *entity.User) (*entity.OAuthConsent, error)
 	Approve(ctx context.Context, requestId string, user *entity.User) (*entity.OAuthRedirect, error)
 	Deny(ctx context.Context, requestId string, user *entity.User) (*entity.OAuthRedirect, error)
+	UserInfo(ctx context.Context, token string) (*entity.OAuthUserInfo, error)
 }
 
 func writeJSON(w http.ResponseWriter, status int, data any) {
@@ -196,6 +198,42 @@ func Revoke(logger *slog.Logger, svc Service) http.HandlerFunc {
 		}
 		w.WriteHeader(http.StatusOK)
 	}
+}
+
+// UserInfo names the user behind a bearer token of a configured client
+// (RFC 6750 errors: 401 with WWW-Authenticate when the token does not do).
+func UserInfo(logger *slog.Logger, svc Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		log := web.Log(r.Context(), logger, "handlers.oauth", slog.String("endpoint", "userinfo"))
+		token, ok := bearerToken(r)
+		if !ok {
+			// RFC 6750 section 3.1: no error code for a request without credentials
+			w.Header().Set("WWW-Authenticate", `Bearer realm="evsys"`)
+			writeJSON(w, http.StatusUnauthorized, &entity.OAuthError{Code: "invalid_token", Description: "bearer token is required"})
+			return
+		}
+		info, err := svc.UserInfo(r.Context(), token)
+		if err != nil {
+			if errors.Is(err, entity.ErrInvalidToken) {
+				log.With(sl.Err(err)).Warn("userinfo token rejected")
+				w.Header().Set("WWW-Authenticate", `Bearer realm="evsys", error="invalid_token"`)
+				writeJSON(w, http.StatusUnauthorized, &entity.OAuthError{Code: "invalid_token"})
+				return
+			}
+			writeError(w, log, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, info)
+	}
+}
+
+func bearerToken(r *http.Request) (string, bool) {
+	scheme, token, ok := strings.Cut(r.Header.Get("Authorization"), " ")
+	if !ok || !strings.EqualFold(scheme, "Bearer") {
+		return "", false
+	}
+	token = strings.TrimSpace(token)
+	return token, token != ""
 }
 
 // --- consent, called by evsys-front with the user's API token ---

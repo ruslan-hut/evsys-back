@@ -55,3 +55,12 @@ mcp:
   access_token_ttl: 60
   refresh_token_ttl: 30
   request_timeout: 60
+  clients:
+    - client_id: gok-pi
+      client_name: GOK
+      secret: "local-gok-secret-for-development-only"
+      redirect_uris:
+        - http://localhost:8080/api/auth/callback
+      resource: http://localhost:8080
+      first_party: true
+      access_token_ttl: 60

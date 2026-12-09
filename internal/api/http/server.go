@@ -284,6 +284,7 @@ func (s *Server) routes(router chi.Router, log *slog.Logger, core Core, oauth OA
 				r.Get("/oauth/authorize", oauthapi.Authorize(log, oauth))
 				r.Post("/oauth/token", oauthapi.Token(log, oauth))
 				r.Post("/oauth/revoke", oauthapi.Revoke(log, oauth))
+				r.Get("/oauth/userinfo", oauthapi.UserInfo(log, oauth))
 			}
 		})
 	})

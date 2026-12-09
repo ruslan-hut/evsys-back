@@ -210,6 +210,7 @@ func main() {
 			FrontendUrl:     conf.Mcp.FrontendUrl,
 			AccessTokenTTL:  time.Duration(conf.Mcp.AccessTokenTTL) * time.Minute,
 			RefreshTokenTTL: time.Duration(conf.Mcp.RefreshTokenTTL) * 24 * time.Hour,
+			Clients:         oauthClients(conf.Mcp.Clients),
 		}, oauthRepo, log)
 		if err != nil {
 			log.Error("mcp oauth", sl.Err(err))
@@ -273,4 +274,20 @@ func main() {
 	}
 
 	log.Info("shutdown complete")
+}
+
+func oauthClients(list []config.OAuthClient) []oauth.ClientConfig {
+	clients := make([]oauth.ClientConfig, 0, len(list))
+	for _, c := range list {
+		clients = append(clients, oauth.ClientConfig{
+			ClientId:       c.ClientId,
+			ClientName:     c.ClientName,
+			Secret:         c.Secret,
+			RedirectUris:   c.RedirectUris,
+			Resource:       c.Resource,
+			FirstParty:     c.FirstParty,
+			AccessTokenTTL: time.Duration(c.AccessTokenTTL) * time.Minute,
+		})
+	}
+	return clients
 }

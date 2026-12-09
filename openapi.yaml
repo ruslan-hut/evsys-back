@@ -31,6 +31,8 @@ tags:
     description: Statistics and reports
   - name: Config
     description: Configuration endpoints
+  - name: OAuth
+    description: OAuth for configured clients (gok-pi); MCP endpoints are in docs/mcp.md
 
 paths:
   /users/authenticate:
@@ -1329,12 +1331,57 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /oauth/userinfo:
+    get:
+      tags: [OAuth]
+      summary: Who an OAuth access token acts for
+      description: >-
+        For configured clients such as gok-pi. Takes an access token issued
+        for the client's resource (`mcp.clients[].resource`), not a user API
+        token and not an MCP token. The user is read fresh: one who is no
+        longer an admin or operator, or a revoked or expired token, gets 401.
+        Errors follow RFC 6750 (`WWW-Authenticate: Bearer ...`) and the RFC
+        6749 error shape, not the Error envelope.
+      operationId: oauthUserInfo
+      security:
+        - oauthAccessToken: []
+      responses:
+        '200':
+          description: The user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthUserInfo'
+        '401':
+          description: >-
+            No bearer token, or one that does not do; the header carries
+            `error="invalid_token"` only in the second case
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+              example: Bearer realm="evsys", error="invalid_token"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    enum: [invalid_token]
+                  error_description:
+                    type: string
+
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       description: Token-based authentication
+    oauthAccessToken:
+      type: http
+      scheme: bearer
+      description: OAuth access token (`evsys_at_...`) issued by /oauth/token
 
   parameters:
     LocationId:
@@ -1383,6 +1430,21 @@ components:
             $ref: '#/components/schemas/Error'
 
   schemas:
+    OAuthUserInfo:
+      type: object
+      properties:
+        sub:
+          type: string
+          description: Same as username
+        username:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+          enum: [admin, operator]
+        access_level:
+          type: integer
     Error:
       type: object
       properties:

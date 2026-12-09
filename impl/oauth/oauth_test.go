@@ -35,7 +35,14 @@ type fixture struct {
 	clock time.Time
 }
 
+// newFixture includes the gok-pi client, so every MCP test also checks that a
+// configured client leaves the MCP flow alone.
 func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	return newFixtureWith(t, []ClientConfig{gokClient()})
+}
+
+func newFixtureWith(t *testing.T, clients []ClientConfig) *fixture {
 	t.Helper()
 	db := databasemock.NewMockDB()
 	admin := &entity.User{Username: "boss", Role: "admin", AccessLevel: 10, Token: "secret-api-token", Password: "hash"}
@@ -46,6 +53,7 @@ func newFixture(t *testing.T) *fixture {
 		FrontendUrl:     "https://admin.example.com",
 		AccessTokenTTL:  time.Hour,
 		RefreshTokenTTL: 30 * 24 * time.Hour,
+		Clients:         clients,
 	}, db, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	require.NoError(t, err)
 	f := &fixture{svc: svc, db: db, admin: admin, clock: time.Date(2026, 10, 5, 12, 0, 0, 0, time.UTC)}

@@ -32,6 +32,11 @@ const (
 	publicUrl     = "https://evsys.test"
 	frontendUrl   = "https://front.test"
 	verifier      = "a-long-enough-pkce-code-verifier-for-the-test-0123456789"
+
+	gokClientId = "gok-pi"
+	gokSecret   = "gok-test-secret-0123456789abcdefgh"
+	gokRedirect = "https://bat.test/api/auth/callback"
+	gokResource = "https://bat.test"
 )
 
 func newMcpTestServer(t *testing.T, withOAuth bool) *httptest.Server {
@@ -40,6 +45,7 @@ func newMcpTestServer(t *testing.T, withOAuth bool) *httptest.Server {
 	db := databasemock.NewMockDB()
 	db.SeedUser(&entity.User{Username: "boss", Role: "admin", AccessLevel: 10, Token: adminApiToken})
 	db.SeedUser(&entity.User{Username: "driver", Role: "user", AccessLevel: 1, Token: userApiToken})
+	db.SeedUser(&entity.User{Username: "op", Name: "Olga", Role: "operator", AccessLevel: 5, Token: operatorApiToken})
 
 	c := core.New(log, db)
 	c.SetAuth(authenticator.New(log, db))
@@ -55,6 +61,14 @@ func newMcpTestServer(t *testing.T, withOAuth bool) *httptest.Server {
 			FrontendUrl:     frontendUrl,
 			AccessTokenTTL:  time.Hour,
 			RefreshTokenTTL: 24 * time.Hour,
+			Clients: []oauth.ClientConfig{{
+				ClientId:     gokClientId,
+				ClientName:   "GOK",
+				Secret:       gokSecret,
+				RedirectUris: []string{gokRedirect},
+				Resource:     gokResource,
+				FirstParty:   true,
+			}},
 		}, db, log)
 		require.NoError(t, err)
 		oauthService = svc

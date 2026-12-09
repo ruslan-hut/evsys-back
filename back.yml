@@ -45,3 +45,14 @@ mcp:
   enabled: ${MCP_ENABLED}
   public_url: ${MCP_PUBLIC_URL}
   frontend_url: ${MCP_FRONTEND_URL}
+  clients:
+    # gok-pi staff sign-in; left out while the secret is not set
+    - client_id: gok-pi
+      client_name: GOK
+      secret: "${GOK_OAUTH_CLIENT_SECRET}"
+      redirect_uris:
+        - https://bat.wattbrews.es/api/auth/callback
+        - http://localhost:8080/api/auth/callback
+      resource: https://bat.wattbrews.es
+      first_party: true
+      access_token_ttl: 60

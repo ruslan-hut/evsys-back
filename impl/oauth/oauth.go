@@ -9,6 +9,10 @@
 // tokens are opaque and short-lived; refresh tokens rotate on every use. Both
 // are stored as SHA-256 hashes only.
 //
+// Fixed confidential clients of other services (gok-pi) come from the
+// configuration instead, each bound to its own resource: their tokens do not
+// open MCP, and they read the signed-in user from the userinfo endpoint.
+//
 // Pending requests and authorization codes live in memory: they last minutes,
 // and losing them on a restart only means the user clicks Connect again.
 // Clients and tokens are persisted, so a deploy does not log anyone out.
@@ -26,6 +30,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -49,6 +54,14 @@ const (
 	authMethodSecretPost = "client_secret_post"
 	authMethodSecretBase = "client_secret_basic"
 
+	// maxClientAccessTTL bounds the access tokens of configured clients: a
+	// changed role or a blocked user reaches them within this time, since
+	// they do not ask this server on every request the way MCP does.
+	maxClientAccessTTL = time.Hour
+	// minClientSecretLen keeps configured secrets out of guessing range: the
+	// token endpoint is not rate limited.
+	minClientSecretLen = 32
+
 	grantAuthorizationCode = "authorization_code"
 	grantRefreshToken      = "refresh_token"
 )
@@ -70,6 +83,34 @@ type Config struct {
 	FrontendUrl     string
 	AccessTokenTTL  time.Duration
 	RefreshTokenTTL time.Duration
+	// Clients are fixed clients of other services, each bound to its own
+	// resource; MCP clients register themselves instead.
+	Clients []ClientConfig
+}
+
+// ClientConfig is a confidential client known from the configuration, such
+// as gok-pi. Its tokens are good only for its Resource: the MCP endpoint
+// refuses them, and the userinfo endpoint accepts nothing else.
+type ClientConfig struct {
+	ClientId     string
+	ClientName   string
+	Secret       string
+	RedirectUris []string
+	Resource     string
+	// FirstParty tells the consent page that the client is one of ours, so
+	// that it can approve without asking.
+	FirstParty bool
+	// AccessTokenTTL is capped at an hour; zero means the MCP lifetime within
+	// that cap.
+	AccessTokenTTL time.Duration
+}
+
+// boundClient is a client together with the resource its tokens are for.
+type boundClient struct {
+	*entity.OAuthClient
+	resource   string
+	accessTTL  time.Duration
+	firstParty bool
 }
 
 func oauthError(status int, code, format string, args ...any) *entity.OAuthError {
@@ -78,7 +119,7 @@ func oauthError(status int, code, format string, args ...any) *entity.OAuthError
 
 // authRequest is an authorization request waiting for the user's decision.
 type authRequest struct {
-	client        *entity.OAuthClient
+	client        *boundClient
 	redirectUri   string
 	state         string
 	codeChallenge string
@@ -105,6 +146,10 @@ type Service struct {
 	now         func() time.Time
 	log         *slog.Logger
 
+	// clients are the configured clients by id, resources their resources.
+	clients   map[string]*boundClient
+	resources map[string]bool
+
 	mu       sync.Mutex
 	requests map[string]*authRequest
 	codes    map[string]*authCode
@@ -119,7 +164,7 @@ func New(conf Config, repo Repository, log *slog.Logger) (*Service, error) {
 	if conf.AccessTokenTTL <= 0 || conf.RefreshTokenTTL <= 0 {
 		return nil, fmt.Errorf("token lifetimes must be positive")
 	}
-	return &Service{
+	s := &Service{
 		repo:        repo,
 		publicUrl:   publicUrl,
 		frontendUrl: frontendUrl,
@@ -127,8 +172,88 @@ func New(conf Config, repo Repository, log *slog.Logger) (*Service, error) {
 		refreshTTL:  conf.RefreshTokenTTL,
 		now:         time.Now,
 		log:         log.With(sl.Module("impl.oauth")),
+		clients:     make(map[string]*boundClient),
+		resources:   make(map[string]bool),
 		requests:    make(map[string]*authRequest),
 		codes:       make(map[string]*authCode),
+	}
+	// A broken client entry, such as a secret missing from the deployment,
+	// leaves that client out and keeps MCP running.
+	for _, cc := range conf.Clients {
+		c, err := s.configuredClient(cc)
+		if err != nil {
+			s.log.With(slog.String("client_id", cc.ClientId), sl.Err(err)).Error("oauth client skipped")
+			continue
+		}
+		s.clients[c.ClientId] = c
+		s.resources[c.resource] = true
+		s.log.With(
+			slog.String("client_id", c.ClientId),
+			slog.String("resource", c.resource),
+			slog.Duration("access_ttl", c.accessTTL),
+		).Info("oauth client configured")
+	}
+	return s, nil
+}
+
+func (s *Service) configuredClient(cc ClientConfig) (*boundClient, error) {
+	if cc.ClientId == "" {
+		return nil, fmt.Errorf("client_id is required")
+	}
+	if strings.HasPrefix(cc.ClientId, dynamicClientPrefix) {
+		return nil, fmt.Errorf("client_id must not start with %s", dynamicClientPrefix)
+	}
+	if _, ok := s.clients[cc.ClientId]; ok {
+		return nil, fmt.Errorf("duplicate client_id")
+	}
+	if cc.Secret == "" {
+		return nil, fmt.Errorf("secret is required")
+	}
+	if strings.HasPrefix(cc.Secret, "${") {
+		return nil, fmt.Errorf("secret is an unreplaced placeholder")
+	}
+	if len(cc.Secret) < minClientSecretLen {
+		return nil, fmt.Errorf("secret must be at least %d characters", minClientSecretLen)
+	}
+	if len(cc.RedirectUris) == 0 {
+		return nil, fmt.Errorf("at least one redirect_uri is required")
+	}
+	for _, uri := range cc.RedirectUris {
+		if err := validateRedirectUri(uri); err != nil {
+			return nil, fmt.Errorf("redirect_uri %s: %w", uri, err)
+		}
+	}
+	resource := normalizeResource(cc.Resource)
+	if u, err := url.Parse(resource); err != nil || !u.IsAbs() || u.Host == "" {
+		return nil, fmt.Errorf("resource must be an absolute URL")
+	}
+	if resource == s.Resource() {
+		return nil, fmt.Errorf("resource must not be the MCP endpoint")
+	}
+	// userinfo cannot tell which client asks, so a resource has one client.
+	if s.resources[resource] {
+		return nil, fmt.Errorf("resource %s belongs to another client", resource)
+	}
+	ttl := cc.AccessTokenTTL
+	if ttl <= 0 {
+		ttl = s.accessTTL
+	}
+	ttl = min(ttl, maxClientAccessTTL)
+	name := cc.ClientName
+	if name == "" {
+		name = cc.ClientId
+	}
+	return &boundClient{
+		OAuthClient: &entity.OAuthClient{
+			ClientId:                cc.ClientId,
+			ClientName:              name,
+			RedirectUris:            cc.RedirectUris,
+			TokenEndpointAuthMethod: authMethodSecretBase,
+			SecretHash:              hashToken(cc.Secret),
+		},
+		resource:   resource,
+		accessTTL:  ttl,
+		firstParty: cc.FirstParty,
 	}, nil
 }
 
@@ -179,6 +304,9 @@ func (s *Service) ProtectedResourceMetadata() map[string]any {
 const (
 	maxRedirectUris  = 10
 	maxClientNameLen = 100
+	// dynamicClientPrefix starts the id of every registered client, which
+	// keeps them apart from the configured ones.
+	dynamicClientPrefix = "mcp_"
 )
 
 func (s *Service) RegisterClient(ctx context.Context, md *entity.OAuthClientMetadata) (*entity.OAuthClientInformation, error) {
@@ -223,7 +351,7 @@ func (s *Service) RegisterClient(ctx context.Context, md *entity.OAuthClientMeta
 
 	now := s.now()
 	client := &entity.OAuthClient{
-		ClientId:                "mcp_" + randomToken(16),
+		ClientId:                dynamicClientPrefix + randomToken(16),
 		ClientName:              name,
 		RedirectUris:            md.RedirectUris,
 		TokenEndpointAuthMethod: method,
@@ -270,9 +398,9 @@ func (s *Service) Authorize(ctx context.Context, req entity.OAuthAuthorizeReques
 	if req.ClientId == "" {
 		return "", oauthError(http.StatusBadRequest, "invalid_request", "client_id is required")
 	}
-	client, err := s.repo.GetOAuthClient(ctx, req.ClientId)
+	client, err := s.client(ctx, req.ClientId)
 	if err != nil {
-		return "", fmt.Errorf("get client: %w", err)
+		return "", err
 	}
 	if client == nil {
 		return "", oauthError(http.StatusBadRequest, "invalid_client", "unknown client_id")
@@ -296,7 +424,7 @@ func (s *Service) Authorize(ctx context.Context, req entity.OAuthAuthorizeReques
 	if req.CodeChallenge == "" || req.CodeChallengeMethod != "S256" {
 		return fail("invalid_request", "PKCE with code_challenge_method=S256 is required")
 	}
-	if req.Resource != "" && !s.isResource(req.Resource) {
+	if req.Resource != "" && normalizeResource(req.Resource) != client.resource {
 		return fail("invalid_target", "unknown resource")
 	}
 
@@ -312,7 +440,7 @@ func (s *Service) Authorize(ctx context.Context, req entity.OAuthAuthorizeReques
 		redirectUri:   redirectUri,
 		state:         req.State,
 		codeChallenge: req.CodeChallenge,
-		resource:      s.Resource(),
+		resource:      client.resource,
 		expiresAt:     s.now().Add(requestTTL),
 	}
 	return s.frontendUrl + "/oauth/authorize?request=" + id, nil
@@ -334,7 +462,8 @@ func (s *Service) Consent(_ context.Context, requestId string, user *entity.User
 		ClientName:   req.client.ClientName,
 		RedirectUri:  req.redirectUri,
 		RedirectHost: redirectHost(req.redirectUri),
-		KnownClient:  isKnownRedirect(req.redirectUri),
+		KnownClient:  req.client.firstParty || isKnownRedirect(req.redirectUri),
+		FirstParty:   req.client.firstParty,
 		Scope:        entity.OAuthScope,
 		Resource:     req.resource,
 		ExpiresAt:    req.expiresAt,
@@ -440,7 +569,7 @@ func (s *Service) Token(ctx context.Context, req entity.OAuthTokenRequest) (*ent
 	}
 }
 
-func (s *Service) exchangeCode(ctx context.Context, client *entity.OAuthClient, req entity.OAuthTokenRequest) (*entity.OAuthTokenResponse, error) {
+func (s *Service) exchangeCode(ctx context.Context, client *boundClient, req entity.OAuthTokenRequest) (*entity.OAuthTokenResponse, error) {
 	if req.Code == "" || req.CodeVerifier == "" {
 		return nil, oauthError(http.StatusBadRequest, "invalid_request", "code and code_verifier are required")
 	}
@@ -458,6 +587,9 @@ func (s *Service) exchangeCode(ctx context.Context, client *entity.OAuthClient, 
 	if req.RedirectUri != "" && req.RedirectUri != code.redirectUri {
 		return nil, oauthError(http.StatusBadRequest, "invalid_grant", "redirect_uri does not match the authorization request")
 	}
+	if req.Resource != "" && normalizeResource(req.Resource) != code.resource {
+		return nil, oauthError(http.StatusBadRequest, "invalid_target", "resource does not match the authorization request")
+	}
 	if !verifyPKCE(req.CodeVerifier, code.codeChallenge) {
 		return nil, oauthError(http.StatusBadRequest, "invalid_grant", "code_verifier does not match the code challenge")
 	}
@@ -465,7 +597,7 @@ func (s *Service) exchangeCode(ctx context.Context, client *entity.OAuthClient, 
 	if err != nil {
 		return nil, oauthError(http.StatusBadRequest, "invalid_grant", "%v", err)
 	}
-	resp, err := s.issueTokens(ctx, client.ClientId, user.Username, code.resource, randomToken(16))
+	resp, err := s.issueTokens(ctx, client, user.Username, code.resource, randomToken(16))
 	if err != nil {
 		return nil, err
 	}
@@ -476,7 +608,7 @@ func (s *Service) exchangeCode(ctx context.Context, client *entity.OAuthClient, 
 	return resp, nil
 }
 
-func (s *Service) refresh(ctx context.Context, client *entity.OAuthClient, req entity.OAuthTokenRequest) (*entity.OAuthTokenResponse, error) {
+func (s *Service) refresh(ctx context.Context, client *boundClient, req entity.OAuthTokenRequest) (*entity.OAuthTokenResponse, error) {
 	if req.RefreshToken == "" {
 		return nil, oauthError(http.StatusBadRequest, "invalid_request", "refresh_token is required")
 	}
@@ -488,6 +620,9 @@ func (s *Service) refresh(ctx context.Context, client *entity.OAuthClient, req e
 	}
 	if stored == nil || stored.Kind != entity.OAuthRefreshToken || stored.ClientId != client.ClientId {
 		return nil, invalid
+	}
+	if req.Resource != "" && normalizeResource(req.Resource) != stored.Resource {
+		return nil, oauthError(http.StatusBadRequest, "invalid_target", "resource does not match the grant")
 	}
 	// Deleting claims the token: two requests racing with the same refresh
 	// token cannot both get a new pair.
@@ -503,20 +638,20 @@ func (s *Service) refresh(ctx context.Context, client *entity.OAuthClient, req e
 		_ = s.repo.DeleteOAuthGrant(ctx, stored.GrantId)
 		return nil, oauthError(http.StatusBadRequest, "invalid_grant", "%v", err)
 	}
-	return s.issueTokens(ctx, client.ClientId, user.Username, stored.Resource, stored.GrantId)
+	return s.issueTokens(ctx, client, user.Username, stored.Resource, stored.GrantId)
 }
 
-func (s *Service) issueTokens(ctx context.Context, clientId, username, resource, grantId string) (*entity.OAuthTokenResponse, error) {
+func (s *Service) issueTokens(ctx context.Context, client *boundClient, username, resource, grantId string) (*entity.OAuthTokenResponse, error) {
 	now := s.now()
 	access := accessTokenPrefix + randomToken(32)
 	refresh := refreshTokenPrefix + randomToken(32)
 	tokens := []*entity.OAuthToken{
-		{Hash: hashToken(access), Kind: entity.OAuthAccessToken, ExpiresAt: now.Add(s.accessTTL)},
+		{Hash: hashToken(access), Kind: entity.OAuthAccessToken, ExpiresAt: now.Add(client.accessTTL)},
 		{Hash: hashToken(refresh), Kind: entity.OAuthRefreshToken, ExpiresAt: now.Add(s.refreshTTL)},
 	}
 	for _, t := range tokens {
 		t.GrantId = grantId
-		t.ClientId = clientId
+		t.ClientId = client.ClientId
 		t.Username = username
 		t.Scope = entity.OAuthScope
 		t.Resource = resource
@@ -528,7 +663,7 @@ func (s *Service) issueTokens(ctx context.Context, clientId, username, resource,
 	return &entity.OAuthTokenResponse{
 		AccessToken:  access,
 		TokenType:    "Bearer",
-		ExpiresIn:    int64(s.accessTTL.Seconds()),
+		ExpiresIn:    int64(client.accessTTL.Seconds()),
 		RefreshToken: refresh,
 		Scope:        entity.OAuthScope,
 	}, nil
@@ -536,14 +671,14 @@ func (s *Service) issueTokens(ctx context.Context, clientId, username, resource,
 
 // authenticateClient checks the client id and, for confidential clients, the
 // secret.
-func (s *Service) authenticateClient(ctx context.Context, clientId, secret string) (*entity.OAuthClient, error) {
+func (s *Service) authenticateClient(ctx context.Context, clientId, secret string) (*boundClient, error) {
 	invalid := oauthError(http.StatusUnauthorized, "invalid_client", "client authentication failed")
 	if clientId == "" {
 		return nil, invalid
 	}
-	client, err := s.repo.GetOAuthClient(ctx, clientId)
+	client, err := s.client(ctx, clientId)
 	if err != nil {
-		return nil, fmt.Errorf("get client: %w", err)
+		return nil, err
 	}
 	if client == nil {
 		return nil, invalid
@@ -554,6 +689,22 @@ func (s *Service) authenticateClient(ctx context.Context, clientId, secret strin
 		}
 	}
 	return client, nil
+}
+
+// client returns a configured client, or a registered one bound to the MCP
+// endpoint; nil when there is none with the id.
+func (s *Service) client(ctx context.Context, clientId string) (*boundClient, error) {
+	if c, ok := s.clients[clientId]; ok {
+		return c, nil
+	}
+	registered, err := s.repo.GetOAuthClient(ctx, clientId)
+	if err != nil {
+		return nil, fmt.Errorf("get client: %w", err)
+	}
+	if registered == nil {
+		return nil, nil
+	}
+	return &boundClient{OAuthClient: registered, resource: s.Resource(), accessTTL: s.accessTTL}, nil
 }
 
 // --- Revocation (RFC 7009) ---
@@ -589,6 +740,30 @@ func (s *Service) Revoke(ctx context.Context, token, clientId, secret string) er
 // the user it acts for. The user is read fresh on every call, so demoting an
 // admin cuts off their MCP access at once rather than at token expiry.
 func (s *Service) VerifyAccessToken(ctx context.Context, token string) (*entity.User, *entity.OAuthToken, error) {
+	mcp := s.Resource()
+	return s.verify(ctx, token, func(resource string) bool { return resource == mcp })
+}
+
+// UserInfo names the user a token of a configured client acts for. It is how
+// such a client, gok-pi for one, learns who signed in and with what role.
+// MCP tokens are refused, as are tokens of a user who is no longer an admin
+// or operator.
+func (s *Service) UserInfo(ctx context.Context, token string) (*entity.OAuthUserInfo, error) {
+	user, _, err := s.verify(ctx, token, func(resource string) bool { return s.resources[resource] })
+	if err != nil {
+		return nil, err
+	}
+	return &entity.OAuthUserInfo{
+		Sub:         user.Username,
+		Username:    user.Username,
+		Name:        user.Name,
+		Role:        user.Role,
+		AccessLevel: user.AccessLevel,
+	}, nil
+}
+
+// verify resolves an access token whose audience the caller accepts.
+func (s *Service) verify(ctx context.Context, token string, audience func(string) bool) (*entity.User, *entity.OAuthToken, error) {
 	if !strings.HasPrefix(token, accessTokenPrefix) {
 		return nil, nil, entity.ErrInvalidToken
 	}
@@ -596,7 +771,7 @@ func (s *Service) VerifyAccessToken(ctx context.Context, token string) (*entity.
 	if err != nil {
 		return nil, nil, fmt.Errorf("get token: %w", err)
 	}
-	if stored == nil || stored.Kind != entity.OAuthAccessToken || s.now().After(stored.ExpiresAt) || stored.Resource != s.Resource() {
+	if stored == nil || stored.Kind != entity.OAuthAccessToken || s.now().After(stored.ExpiresAt) || !audience(stored.Resource) {
 		return nil, nil, entity.ErrInvalidToken
 	}
 	user, err := s.activeUser(ctx, stored.Username)
@@ -622,7 +797,12 @@ func (s *Service) activeUser(ctx context.Context, username string) (*entity.User
 }
 
 func (s *Service) isResource(resource string) bool {
-	return strings.TrimRight(resource, "/") == s.Resource()
+	resource = normalizeResource(resource)
+	return resource == s.Resource() || s.resources[resource]
+}
+
+func normalizeResource(resource string) string {
+	return strings.TrimRight(resource, "/")
 }
 
 func (s *Service) errorRedirect(redirectUri, state, code, description string) string {

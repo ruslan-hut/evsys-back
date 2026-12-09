@@ -315,6 +315,11 @@ When changing it:
   list sizes with a `limit` input.
 - The OAuth endpoints answer in the RFC 6749 error shape, not
   `response.Error`: OAuth client libraries parse them.
+- `mcp.clients` adds fixed confidential clients (gok-pi): each is bound to its
+  `resource`, its tokens live at most an hour and are refused by MCP; it reads
+  the user with `GET /api/v1/oauth/userinfo`, which refuses MCP tokens. Keep
+  that audience split. Secret: GitHub secret `GOK_OAUTH_CLIENT_SECRET`; a
+  client without one is skipped, MCP keeps running (docs/mcp.md).
 - Tool output shapes are read by a model, not by the four app clients, so the
   published-contract rule above does not bind them; the OAuth endpoints are
   bound by the RFCs instead.

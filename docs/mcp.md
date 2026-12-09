@@ -172,6 +172,7 @@ Public:
 | GET | `/api/v1/oauth/authorize` | starts authorization, redirects to the consent page |
 | POST | `/api/v1/oauth/token` | code and refresh token grants (form-encoded) |
 | POST | `/api/v1/oauth/revoke` | token revocation (form-encoded) |
+| GET | `/api/v1/oauth/userinfo` | the user behind a configured client's access token (see below) |
 
 User token (called by evsys-front):
 
@@ -182,6 +183,55 @@ User token (called by evsys-front):
 | POST | `/api/v1/oauth/requests/{id}/deny` | `{redirect_url}` carrying `error=access_denied` |
 
 A request is consumed by the decision: a second call returns 404.
+
+### Configured clients (gok-pi)
+
+Besides MCP clients that register themselves, `mcp.clients` in the config
+lists fixed confidential clients of other services. gok-pi
+(bat.wattbrews.es) signs staff in this way: users and roles stay in
+evsys-back.
+
+```yaml
+mcp:
+  clients:
+    - client_id: gok-pi
+      client_name: GOK
+      secret: "${GOK_OAUTH_CLIENT_SECRET}"   # GitHub secret, same value in gok-pi
+      redirect_uris:
+        - https://bat.wattbrews.es/api/auth/callback
+        - http://localhost:8080/api/auth/callback   # loopback: any port
+      resource: https://bat.wattbrews.es
+      first_party: true
+      access_token_ttl: 60                    # minutes, capped at 60
+```
+
+- **Audience.** Each client is bound to its `resource`. Its tokens are issued
+  for that resource only, whatever the request asks (another `resource` is
+  `invalid_target`); the MCP endpoint refuses them, and the userinfo endpoint
+  refuses MCP tokens. Registered MCP clients cannot ask for a client's
+  resource either.
+- **Confidential.** The code is exchanged server to server with the secret
+  (`client_secret_basic` or `client_secret_post`) and PKCE S256. The secret is
+  kept in memory as a hash. It must be at least 32 characters; generate it
+  with `openssl rand -hex 32` (hex also keeps the `sed` of the deploy workflow
+  safe: no `|`, `&` or `\`). An entry with no secret, an unreplaced
+  `${...}` placeholder or another error is left out with an error in the
+  log, and MCP keeps working: deploying before the secret is set is safe.
+  One client per resource.
+- **Needs `mcp.enabled`.** The OAuth server only runs with MCP on: switching
+  MCP off also stops the gok-pi sign-in.
+- **Who.** Same rule as MCP: only admins and operators can approve, and
+  refresh refuses a user who no longer is one.
+- **Lifetime.** Access tokens live at most an hour, so a changed role or a
+  blocked user reaches the client within that time; refresh tokens as for MCP.
+- **Consent.** `GET /api/v1/oauth/requests/{id}` returns `first_party: true`
+  (and `known_client: true`); evsys-front may then approve without showing the
+  page.
+- **Userinfo.** `GET /api/v1/oauth/userinfo` with `Authorization: Bearer
+  <access_token>` answers `{sub, username, name, role, access_level}`. A token
+  of another audience, revoked or expired, or of a user who is no longer an
+  admin or operator gets 401 with `WWW-Authenticate: Bearer ...,
+  error="invalid_token"`.
 
 ## Tools
 

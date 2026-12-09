@@ -47,6 +47,7 @@ jobs:
           sed -i 's|${MCP_ENABLED}|'"$MCP_ENABLED"'|g' back.yml
           sed -i 's|${MCP_PUBLIC_URL}|'"$MCP_PUBLIC_URL"'|g' back.yml
           sed -i 's|${MCP_FRONTEND_URL}|'"$MCP_FRONTEND_URL"'|g' back.yml
+          sed -i 's|${GOK_OAUTH_CLIENT_SECRET}|'"$GOK_OAUTH_CLIENT_SECRET"'|g' back.yml
 
         env:
           TIME_ZONE: ${{ vars.TIME_ZONE }}
@@ -81,6 +82,7 @@ jobs:
           MCP_ENABLED: ${{ vars.MCP_ENABLED }}
           MCP_PUBLIC_URL: ${{ vars.MCP_PUBLIC_URL }}
           MCP_FRONTEND_URL: ${{ vars.MCP_FRONTEND_URL }}
+          GOK_OAUTH_CLIENT_SECRET: ${{ secrets.GOK_OAUTH_CLIENT_SECRET }}
 
       - name: Copy Configuration to Server
         uses: appleboy/scp-action@master

@@ -144,6 +144,18 @@ type OAuthConsent struct {
 	// CanApprove is false when the signed-in user's role does not allow MCP
 	// access; the page then explains why instead of offering the button.
 	CanApprove bool `json:"can_approve"`
+	// FirstParty marks a client of our own from the configuration, such as
+	// gok-pi: the page may approve it without asking.
+	FirstParty bool `json:"first_party"`
+}
+
+// OAuthUserInfo is the userinfo endpoint's answer: who a token acts for.
+type OAuthUserInfo struct {
+	Sub         string `json:"sub"`
+	Username    string `json:"username"`
+	Name        string `json:"name"`
+	Role        string `json:"role"`
+	AccessLevel int    `json:"access_level"`
 }
 
 // OAuthRedirect is the answer to a consent decision: the URL the browser must
