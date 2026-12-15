@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 |---|---|---|
 | [evsys](https://github.com/ruslan-hut/evsys) | `~/projects/evsys` | OCPP central system; writes the MongoDB documents this service reads |
 | [evsys-front](https://github.com/ruslan-hut/evsys-front) | `~/projects/evsys-front` | Angular web app (operator/admin) |
-| Wattbrews | `~/projects/Wattbrews` | Android app, Jetpack Compose + Kotlin (`energy.h2plt.evcharge`); REST + WebSocket |
+| Wattbrews | `~/projects/WattBrews` | Android app, Jetpack Compose + Kotlin (`energy.h2plt.evcharge`); REST + WebSocket |
 | wattbrews-web | `~/projects/wattbrews-web` | Angular 21 web app; REST + one global WebSocket |
 
 ### Rule: this API has clients that cannot be updated in lockstep
@@ -34,7 +34,7 @@ Before changing a shape, grep all four for the JSON field name:
 
 ```bash
 grep -rn "field_name" ~/projects/evsys-front/src ~/projects/wattbrews-web/src \
-  ~/projects/Wattbrews/app/src
+  ~/projects/WattBrews/app/src
 ```
 
 ### Rule: entity structs mirror evsys, by hand
@@ -113,6 +113,11 @@ entity/                     Domain models and DTOs (26 files)
 **Repository Pattern**: All handlers depend on interfaces defined in `impl/core/`, not concrete implementations. Storage is switchable between MongoDB and in-memory mock via config.
 
 **WebSocket Pool**: `internal/api/http/server.go` manages concurrent WebSocket connections with channels. Three subscription types: broadcast, log-event, charge-point-event.
+
+**WebSocket privacy (P-150, P-230)**: what a client gets depends on who signed in, decided in evsys-back on the way out:
+- `ListenTransaction`: the price (response `price`, `meter_value.price`) only for the session's owner, admins and operators - `Core.SeesTransactionInFull`, the same rule as `/transactions/info` (`impl/core/transaction_privacy.go`).
+- `ListenLog` (`log-event`, the whole evsys log): admins and operators only; the pool checks the role again on fan-out.
+- `charge-point-event` (on by default for every connection, signed in or not): RFID tags in `info` masked for everyone else (`internal/api/websocket/rfid_mask.go`). The masking knows the evsys log formats one by one; when evsys adds a log text with an id tag, add its format there.
 
 **Structured Logging**: Uses `log/slog`. Environment determines output format:
 - local: text to stdout (DEBUG)

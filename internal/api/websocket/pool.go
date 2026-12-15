@@ -13,6 +13,9 @@ type PoolClient interface {
 	SendResponse(status entity.ResponseStatus, info string)
 	WsResponse(response *entity.WsResponse)
 	RemoteAddr() string
+	// PowerUser tells whether the client signed in as an admin or an
+	// operator: they get the log and the RFID tags in it unmasked (P-230).
+	PowerUser() bool
 }
 
 // Pool manages WebSocket client connections and message broadcasting
@@ -60,16 +63,27 @@ func (p *Pool) Start() {
 				}
 			}
 		case message := <-p.logEvent:
+			// ListenLog already refuses anyone else; checked again here so
+			// that no other way to the subscription can open the log.
 			for client := range p.clients {
-				if client.Subscription() == LogEvent {
+				if client.Subscription() == LogEvent && client.PowerUser() {
 					client.WsResponse(message)
 				}
 			}
 		case message := <-p.chpEvent:
+			var masked *entity.WsResponse
 			for client := range p.clients {
-				if client.Subscription() == ChargePointEvent {
-					client.WsResponse(message)
+				if client.Subscription() != ChargePointEvent {
+					continue
 				}
+				if client.PowerUser() {
+					client.WsResponse(message)
+					continue
+				}
+				if masked == nil {
+					masked = maskedChpEvent(message)
+				}
+				client.WsResponse(masked)
 			}
 		}
 	}
@@ -98,4 +112,12 @@ func (p *Pool) SendChpEvent(msg *entity.WsResponse) {
 // Broadcast sends a message to all clients subscribed to Broadcast
 func (p *Pool) Broadcast(message []byte) {
 	p.broadcast <- message
+}
+
+// maskedChpEvent is the charge point event as a user who is not an admin or
+// an operator gets it: the RFID tag in the log text masked (P-230).
+func maskedChpEvent(message *entity.WsResponse) *entity.WsResponse {
+	m := *message
+	m.Info = maskIdTags(message.Info)
+	return &m
 }

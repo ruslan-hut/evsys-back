@@ -32,3 +32,10 @@ type TransactionMeter struct {
 	ConnectorId     int       `json:"connector_id" bson:"connector_id" validate:"min=0"`
 	ConnectorStatus string    `json:"connector_status" bson:"connector_status" validate:"omitempty,connector_status"`
 }
+
+// HideMoney clears what a meter value tells about the money of the session:
+// what another user may see of a reading on a shared station (P-150, P-230).
+// Price has no omitempty, so the value keeps its shape for the clients.
+func (m *TransactionMeter) HideMoney() {
+	m.Price = 0
+}

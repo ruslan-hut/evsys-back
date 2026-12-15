@@ -1430,10 +1430,10 @@ Connect to `/ws` for real-time updates. See [API Structure](api-structure.md#web
 | StartTransaction | Start charging session |
 | StopTransaction | Stop charging session |
 | CheckStatus | Check user's current status |
-| ListenTransaction | Subscribe to meter value updates |
+| ListenTransaction | Subscribe to meter value updates; `price` only for the session's owner, admins and operators (others: absent, `meter_value.price` 0) |
 | StopListenTransaction | Unsubscribe from updates |
 | ListenChargePoints | Subscribe to charge point events |
-| ListenLog | Subscribe to log events |
+| ListenLog | Subscribe to log events; admins and operators only, anyone else gets `{status: error, stage: info}` and keeps the current subscription |
 | PingConnection | Keep-alive ping |
 
 ---
@@ -1492,7 +1492,7 @@ Connect to `/ws` for real-time updates. See [API Structure](api-structure.md#web
 | stop | Transaction stop phase |
 | info | Information message |
 | log-event | Log event subscription |
-| charge-point-event | Charge point event subscription |
+| charge-point-event | Charge point event subscription (default); for users who are not admins or operators the RFID tag in `info` is masked to `••••` + last 4 characters (4 or fewer: `••••`) |
 
 ---
 

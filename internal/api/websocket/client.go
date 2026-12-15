@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -25,8 +26,11 @@ type Client struct {
 	id           string
 	listeners    map[int]string
 	subscription SubscriptionType
-	isClosed     bool
+	isClosed     atomic.Bool // read by the listeners and the pool
 	mux          sync.Mutex
+	// powerUser is set once the user signs in as an admin or an operator; the
+	// pool reads it from its own goroutine.
+	powerUser atomic.Bool
 }
 
 // NewClient creates a new WebSocket client
@@ -75,6 +79,12 @@ func (c *Client) RemoteAddr() string {
 	return c.ws.RemoteAddr().String()
 }
 
+// PowerUser tells whether the client signed in as an admin or an operator
+// (implements PoolClient).
+func (c *Client) PowerUser() bool {
+	return c.powerUser.Load()
+}
+
 // SendResponse sends a simple response with status and info (implements PoolClient)
 func (c *Client) SendResponse(status entity.ResponseStatus, info string) {
 	response := &entity.WsResponse{
@@ -87,7 +97,7 @@ func (c *Client) SendResponse(status entity.ResponseStatus, info string) {
 
 // WsResponse marshals and sends a response to the client (implements PoolClient)
 func (c *Client) WsResponse(response *entity.WsResponse) {
-	if c.isClosed {
+	if c.isClosed.Load() {
 		return
 	}
 	data, err := json.Marshal(response)
@@ -151,6 +161,7 @@ func (c *Client) readPump() {
 				c.SendResponse(entity.Error, fmt.Sprintf("check token: %v", err))
 				continue
 			}
+			c.powerUser.Store(c.user != nil && c.user.IsPowerUser())
 
 			ctx, cancel = context.WithTimeout(context.Background(), 5*time.Second)
 			c.id, err = c.core.UserTag(ctx, c.user)
@@ -214,6 +225,12 @@ func (c *Client) readPump() {
 			delete(c.listeners, userRequest.TransactionId)
 			c.mux.Unlock()
 		case entity.ListenLog:
+			// The whole evsys log, RFID tags included: staff only (P-230).
+			// The refusal leaves the subscription as it was.
+			if !c.PowerUser() {
+				c.SendResponse(entity.Error, "log events are available to admins and operators only")
+				continue
+			}
 			c.setSubscription(LogEvent)
 		case entity.ListenChargePoints:
 			c.setSubscription(ChargePointEvent)
@@ -250,8 +267,7 @@ func (c *Client) restoreUserState(userState *entity.UserStatus) {
 }
 
 func (c *Client) close() {
-	if !c.isClosed {
-		c.isClosed = true
+	if c.isClosed.CompareAndSwap(false, true) {
 		c.pool.Unregister(c)
 		_ = c.ws.Close()
 	}
@@ -259,7 +275,7 @@ func (c *Client) close() {
 
 // IsClosed returns whether the client connection is closed
 func (c *Client) IsClosed() bool {
-	return c.isClosed
+	return c.isClosed.Load()
 }
 
 // ID returns the client's user tag ID
