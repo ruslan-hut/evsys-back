@@ -950,7 +950,7 @@ func (c *Core) SetOrder(ctx context.Context, user *entity.User, order *entity.Pa
 // on the connection.
 func (c *Core) WsRequest(user *entity.User, request *entity.UserRequest) error {
 	if c.cs == nil {
-		return fmt.Errorf("central system is not connected")
+		return refuse(ErrStationUnavailable, "central system is not connected")
 	}
 
 	var command *entity.CentralSystemCommand
@@ -991,7 +991,7 @@ func (c *Core) WsRequest(user *entity.User, request *entity.UserRequest) error {
 
 	response := c.cs.SendCommand(command)
 	if response.IsError() {
-		return fmt.Errorf("sending command to central system: %s", response.Info)
+		return refuse(ErrStationUnavailable, "sending command to central system: %s", response.Info)
 	}
 
 	return nil
@@ -2185,14 +2185,14 @@ func (c *Core) validateStartTransactionPaymentMethod(ctx context.Context, reques
 				continue
 			}
 			if pm.FailCount > 0 {
-				return fmt.Errorf("selected payment method has failed previous transactions; choose a different card")
+				return refuse(ErrCardFailed, "selected payment method has failed previous transactions; choose a different card")
 			}
 			if isCardExpiringSoon(pm.ExpiryDate, now) {
-				return fmt.Errorf("selected payment method expires within one month; add a new card")
+				return refuse(ErrCardExpiring, "selected payment method expires within one month; add a new card")
 			}
 			return nil
 		}
-		return fmt.Errorf("selected payment method not found for user")
+		return refuse(ErrCardNotFound, "selected payment method not found for user")
 	}
 
 	for _, pm := range methods {
@@ -2200,7 +2200,7 @@ func (c *Core) validateStartTransactionPaymentMethod(ctx context.Context, reques
 			return nil
 		}
 	}
-	return fmt.Errorf("no usable payment method; add a new card or contact support")
+	return refuse(ErrNoPaymentMethod, "no usable payment method; add a new card or contact support")
 }
 
 // settleOutstanding charges what the user still owes before a new session
@@ -2232,7 +2232,7 @@ func (c *Core) settleTransaction(ctx context.Context, tag *entity.UserTag, t *en
 		c.payLog(ctx, "info", "pay",
 			"transaction %d: charging now, user %s is starting a new session", id, tag.Username)
 		if err := c.guardPayment(ctx, id, func() error { return c.PayTransaction(ctx, id) }); err != nil {
-			return fmt.Errorf("previous session %d could not be paid: %v; update your payment method", id, err)
+			return refuse(ErrUnpaidSession, "previous session %d could not be paid: %v; update your payment method", id, err)
 		}
 	} else {
 		retry, _ := c.repo.GetPaymentRetry(ctx, id)
@@ -2242,12 +2242,12 @@ func (c *Core) settleTransaction(ctx context.Context, tag *entity.UserTag, t *en
 		// Charging the card that just failed again would most likely fail
 		// again; only a card added since is worth trying now.
 		if c.pickFreshPaymentMethod(ctx, tag.UserId, "") == nil {
-			return fmt.Errorf("previous session %d is unpaid (%s); add a new payment method", id, t.PaymentError)
+			return refuse(ErrUnpaidSession, "previous session %d is unpaid (%s); add a new payment method", id, t.PaymentError)
 		}
 		c.payLog(ctx, "info", "retry",
 			"transaction %d: charging now, user %s is starting a new session", id, tag.Username)
 		if err := c.guardPayment(ctx, id, func() error { return c.retryOne(ctx, id, retry.Attempt) }); err != nil {
-			return fmt.Errorf("previous session %d could not be paid: %v; update your payment method", id, err)
+			return refuse(ErrUnpaidSession, "previous session %d could not be paid: %v; update your payment method", id, err)
 		}
 	}
 	return c.awaitPayment(ctx, id)
@@ -2354,13 +2354,13 @@ func (c *Core) awaitPayment(ctx context.Context, transactionId int) error {
 		t, err := c.repo.GetTransaction(ctx, transactionId)
 		if err == nil && t != nil && t.PaymentBilled >= t.PaymentAmount {
 			if t.PaymentError != "" {
-				return fmt.Errorf("payment for previous session %d failed (%s); update your payment method", transactionId, t.PaymentError)
+				return refuse(ErrUnpaidSession, "payment for previous session %d failed (%s); update your payment method", transactionId, t.PaymentError)
 			}
 			return nil
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("payment for previous session %d is still being processed; try again in a minute", transactionId)
+			return refuse(ErrPaymentPending, "payment for previous session %d is still being processed; try again in a minute", transactionId)
 		case <-ticker.C:
 		}
 	}

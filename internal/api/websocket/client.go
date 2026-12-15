@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"evsys-back/entity"
+	"evsys-back/impl/core"
 	"evsys-back/internal/lib/sl"
 	"fmt"
 	"log/slog"
@@ -254,16 +255,8 @@ func (c *Client) readPump() {
 		err = c.core.WsRequest(c.user, &userRequest)
 		if err != nil {
 			c.log().Error("ws: read pump", sl.Err(err))
-			// A stop that is refused or fails must be answered: the clients
-			// wait for the stop stage and would hang (P-233). id lets
-			// evsys-front route it to the session's channel.
-			if userRequest.Command == entity.StopTransaction {
-				c.WsResponse(&entity.WsResponse{
-					Status: entity.Error,
-					Stage:  entity.Stop,
-					Info:   err.Error(),
-					Id:     userRequest.TransactionId,
-				})
+			if r := refusalResponse(&userRequest, err); r != nil {
+				c.WsResponse(r)
 			}
 			continue
 		}
@@ -317,6 +310,32 @@ func (c *Client) readPump() {
 		}
 
 	}
+}
+
+// refusalResponse answers a start or stop that WsRequest refused or that
+// failed: the clients wait for that stage and would otherwise hang. A start
+// is answered like the timeout of listenForTransactionStart, with id -1 and
+// the reason in the user's terms (P-245); the details are in the log only.
+// A stop carries its session's id, which evsys-front routes it by, and the
+// error text (P-233). Other commands get no answer.
+func refusalResponse(request *entity.UserRequest, err error) *entity.WsResponse {
+	switch request.Command {
+	case entity.StartTransaction:
+		return &entity.WsResponse{
+			Status: entity.Error,
+			Stage:  entity.Start,
+			Info:   core.StartRefusalInfo(err),
+			Id:     -1,
+		}
+	case entity.StopTransaction:
+		return &entity.WsResponse{
+			Status: entity.Error,
+			Stage:  entity.Stop,
+			Info:   err.Error(),
+			Id:     request.TransactionId,
+		}
+	}
+	return nil
 }
 
 func (c *Client) setSubscription(subscription SubscriptionType) {
