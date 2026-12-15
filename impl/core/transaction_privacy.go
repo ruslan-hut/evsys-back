@@ -60,8 +60,30 @@ func redactForeignState(state *entity.ChargeState) *entity.ChargeState {
 		r.MeterValues = make([]entity.TransactionMeter, len(state.MeterValues))
 		copy(r.MeterValues, state.MeterValues)
 		for i := range r.MeterValues {
-			r.MeterValues[i].Price = 0
+			r.MeterValues[i].HideMoney()
 		}
 	}
 	return &r
+}
+
+// SeesTransactionInFull tells whether the user may see the money of a
+// session: its owner, an admin or an operator. Everyone else gets what
+// GetTransaction gives them after P-150; the WebSocket listener of a session
+// uses this to give the same answer as /transactions/info (P-230). A session
+// that does not exist is nobody's.
+func (c *Core) SeesTransactionInFull(ctx context.Context, user *entity.User, id int) (bool, error) {
+	if user == nil {
+		return false, nil
+	}
+	if user.IsPowerUser() {
+		return true, nil
+	}
+	state, err := c.repo.GetTransactionState(ctx, user.UserId, user.AccessLevel, id)
+	if err != nil {
+		return false, err
+	}
+	if state == nil {
+		return false, nil
+	}
+	return c.isTransactionOwner(ctx, user, state)
 }

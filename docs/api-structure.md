@@ -191,10 +191,10 @@ Connect to `/ws` to establish a WebSocket connection. After connection, authenti
 | `StartTransaction` | Initiate a charging transaction |
 | `StopTransaction` | Stop a charging transaction |
 | `CheckStatus` | Check current user status |
-| `ListenTransaction` | Subscribe to transaction meter updates |
+| `ListenTransaction` | Subscribe to transaction meter updates (price: owner, admin, operator only) |
 | `StopListenTransaction` | Unsubscribe from transaction updates |
 | `ListenChargePoints` | Subscribe to charge point events |
-| `ListenLog` | Subscribe to log events |
+| `ListenLog` | Subscribe to log events (admin, operator only) |
 | `PingConnection` | Keep connection alive |
 
 ### Response Format

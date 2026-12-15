@@ -175,3 +175,37 @@ func TestGetTransactionNoUser(t *testing.T) {
 	_, err := c.GetTransaction(context.Background(), nil, privacyTxId)
 	assert.Error(t, err)
 }
+
+// TestSeesTransactionInFull is the decision the WebSocket listener of a
+// session takes (P-230); it must agree with GetTransaction above.
+func TestSeesTransactionInFull(t *testing.T) {
+	ctx := context.Background()
+	requesters := []struct {
+		name     string
+		user     *entity.User
+		fullView bool
+	}{
+		{"owner", &entity.User{UserId: privacyOwnerId, Username: "owner"}, true},
+		{"other user", &entity.User{UserId: privacyStrangerId, Username: "stranger"}, false},
+		{"operator", &entity.User{UserId: "op-1", Username: "op", Role: "operator"}, true},
+		{"admin", &entity.User{UserId: "admin-1", Username: "admin", Role: "admin"}, true},
+		{"no user", nil, false},
+	}
+	for _, txId := range []int{privacyTxId, privacyTagOnlyTx} {
+		for _, rq := range requesters {
+			t.Run(fmt.Sprintf("tx%d/%s", txId, rq.name), func(t *testing.T) {
+				c, _ := newPrivacyCore(t)
+				full, err := c.SeesTransactionInFull(ctx, rq.user, txId)
+				require.NoError(t, err)
+				assert.Equal(t, rq.fullView, full)
+			})
+		}
+	}
+
+	t.Run("missing session is nobody's", func(t *testing.T) {
+		c, _ := newPrivacyCore(t)
+		full, err := c.SeesTransactionInFull(ctx, &entity.User{UserId: privacyOwnerId}, 999999)
+		require.NoError(t, err)
+		assert.False(t, full)
+	})
+}
