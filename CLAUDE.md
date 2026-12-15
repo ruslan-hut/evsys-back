@@ -117,6 +117,7 @@ entity/                     Domain models and DTOs (26 files)
 **WebSocket privacy (P-150, P-230)**: what a client gets depends on who signed in, decided in evsys-back on the way out:
 - `ListenTransaction`: the price (response `price`, `meter_value.price`) only for the session's owner, admins and operators - `Core.SeesTransactionInFull`, the same rule as `/transactions/info` (`impl/core/transaction_privacy.go`).
 - `ListenLog` (`log-event`, the whole evsys log): admins and operators only; the pool checks the role again on fan-out.
+- Stopping a session (WS `StopTransaction`, `POST /csc` `RemoteStopTransaction`; P-233): admins and operators always; anyone else only their own running session, on the charge point and connector it runs on - `Core.checkStopAccess` (`impl/core/stop_access.go`), one check for both paths. A refused WS stop is answered `{status: error, stage: stop, info, id}`: the clients wait for the stop stage. `/csc` `RemoteStartTransaction` is admins and operators only - its payload is the id tag the session is billed to; users start over the WebSocket, which always sends their own tag.
 - `charge-point-event` (on by default for every connection, signed in or not): RFID tags in `info` masked for everyone else (`internal/api/websocket/rfid_mask.go`). The masking knows the evsys log formats one by one; when evsys adds a log text with an id tag, add its format there.
 
 **Structured Logging**: Uses `log/slog`. Environment determines output format:

@@ -417,10 +417,11 @@ func TestCommandAccess(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name:    "regular user can access user commands",
+			// P-233: the payload is the id tag the session is billed to
+			name:    "regular user denied RemoteStartTransaction",
 			user:    &entity.User{Role: "user"},
 			command: "RemoteStartTransaction",
-			wantErr: false,
+			wantErr: true,
 		},
 		{
 			name:    "regular user can access RemoteStopTransaction",
@@ -441,7 +442,7 @@ func TestCommandAccess(t *testing.T) {
 			wantErr: true, // GetDiagnostics is in adminCommands
 		},
 		{
-			name:    "operator can access user commands",
+			name:    "operator can access RemoteStartTransaction",
 			user:    &entity.User{Role: "operator"},
 			command: "RemoteStartTransaction",
 			wantErr: false,

@@ -186,9 +186,20 @@ func (c *Client) readPump() {
 		// causing the time_start >= timeStart query to miss it
 		preRequestTime := time.Now()
 
-		err = c.core.WsRequest(&userRequest)
+		err = c.core.WsRequest(c.user, &userRequest)
 		if err != nil {
 			c.logger.Error("ws: read pump", sl.Err(err))
+			// A stop that is refused or fails must be answered: the clients
+			// wait for the stop stage and would hang (P-233). id lets
+			// evsys-front route it to the session's channel.
+			if userRequest.Command == entity.StopTransaction {
+				c.WsResponse(&entity.WsResponse{
+					Status: entity.Error,
+					Stage:  entity.Stop,
+					Info:   err.Error(),
+					Id:     userRequest.TransactionId,
+				})
+			}
 			continue
 		}
 

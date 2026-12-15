@@ -14,13 +14,19 @@ import (
 // how the transactions list finds the user's sessions (case-insensitive,
 // as there).
 func (c *Core) isTransactionOwner(ctx context.Context, user *entity.User, state *entity.ChargeState) (bool, error) {
+	return c.isOwner(ctx, user, state.UserTag, state.IdTag)
+}
+
+// isOwner is isTransactionOwner over the two fields that decide it, so that
+// the stop check (P-233) reads the transaction and applies the same rule.
+func (c *Core) isOwner(ctx context.Context, user *entity.User, userTag *entity.UserTag, stateIdTag string) (bool, error) {
 	if user == nil || user.UserId == "" {
 		return false, nil
 	}
-	if state.UserTag != nil && state.UserTag.UserId != "" {
-		return state.UserTag.UserId == user.UserId, nil
+	if userTag != nil && userTag.UserId != "" {
+		return userTag.UserId == user.UserId, nil
 	}
-	idTag := strings.TrimSpace(state.IdTag)
+	idTag := strings.TrimSpace(stateIdTag)
 	if idTag == "" {
 		return false, nil
 	}
