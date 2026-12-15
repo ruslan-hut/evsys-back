@@ -704,13 +704,28 @@ func (c *Core) GetFilteredTransactions(ctx context.Context, user *entity.User, f
 	return transactions, nil
 }
 
-func (c *Core) GetTransaction(ctx context.Context, userId string, accessLevel, id int) (any, error) {
-	state, err := c.repo.GetTransactionState(ctx, userId, accessLevel, id)
+// GetTransaction returns a session in full to its owner and to admins and
+// operators. Anyone else may still look at a session on a shared station, but
+// without its money and the identity of the user who charged (P-150).
+func (c *Core) GetTransaction(ctx context.Context, user *entity.User, id int) (any, error) {
+	if user == nil {
+		return nil, fmt.Errorf("user is nil")
+	}
+	state, err := c.repo.GetTransactionState(ctx, user.UserId, user.AccessLevel, id)
 	if err != nil {
 		return nil, err
 	}
 	if state == nil {
 		return nil, nil
+	}
+	if !user.IsPowerUser() {
+		owner, err := c.isTransactionOwner(ctx, user, state)
+		if err != nil {
+			return nil, err
+		}
+		if !owner {
+			state = redactForeignState(state)
+		}
 	}
 	state.CheckState()
 	state.MeterValues = NormalizeMeterValues(state.MeterValues, NormalizedMeterValuesLength)

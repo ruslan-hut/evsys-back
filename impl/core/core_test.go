@@ -401,7 +401,7 @@ func TestGetTransaction(t *testing.T) {
 		db := database_mock.NewMockDB()
 		core := New(newTestLogger(), db)
 
-		result, err := core.GetTransaction(context.Background(), "user123", 10, 9999)
+		result, err := core.GetTransaction(context.Background(), &entity.User{UserId: "user123", AccessLevel: 10}, 9999)
 
 		assert.NoError(t, err)
 		assert.Nil(t, result)
@@ -418,7 +418,7 @@ func TestGetTransaction(t *testing.T) {
 			PowerRate:     5000, // Should be cleared by CheckState
 		})
 
-		result, err := core.GetTransaction(context.Background(), "user123", 10, 123)
+		result, err := core.GetTransaction(context.Background(), &entity.User{UserId: "user123", AccessLevel: 10}, 123)
 
 		assert.NoError(t, err)
 		assert.NotNil(t, result)

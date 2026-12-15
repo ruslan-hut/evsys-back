@@ -51,6 +51,7 @@ type Repository interface {
 	GetTransaction(ctx context.Context, id int) (*entity.Transaction, error)
 	UpdateTransactionPayment(ctx context.Context, transaction *entity.Transaction) error
 	GetUserTag(ctx context.Context, idTag string) (*entity.UserTag, error)
+	GetUserTags(ctx context.Context, userId string) ([]entity.UserTag, error)
 	GetDefaultPaymentMethod(ctx context.Context, userId string) (*entity.PaymentMethod, error)
 	GetPaymentMethodByIdentifier(ctx context.Context, identifier string) (*entity.PaymentMethod, error)
 	UpdatePaymentMethodFailCount(ctx context.Context, identifier string, count int) error

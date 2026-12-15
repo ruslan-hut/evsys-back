@@ -20,7 +20,7 @@ type Transactions interface {
 	GetActiveTransactions(ctx context.Context, userId string) (any, error)
 	GetTransactions(ctx context.Context, userId, period string) (any, error)
 	GetFilteredTransactions(ctx context.Context, user *entity.User, filter *entity.TransactionFilter) (any, error)
-	GetTransaction(ctx context.Context, userId string, accessLevel, id int) (any, error)
+	GetTransaction(ctx context.Context, user *entity.User, id int) (any, error)
 	GetRecentChargePoints(ctx context.Context, userId string) (any, error)
 	SendTransactionMail(ctx context.Context, author *entity.User, transactionId int, to string) error
 	GetTransactionReceipt(ctx context.Context, author *entity.User, transactionId int) (string, error)
@@ -138,7 +138,7 @@ func Get(logger *slog.Logger, handler Transactions) http.HandlerFunc {
 			return
 		}
 
-		data, err := handler.GetTransaction(ctx, user.UserId, user.AccessLevel, transactionId)
+		data, err := handler.GetTransaction(ctx, user, transactionId)
 		if err != nil {
 			web.Fail(w, r, log, 400, "Failed to read transaction info", err)
 			return
