@@ -246,6 +246,30 @@ the connection, and the client reconnects as after any other drop (P-234).
 8. Send `StopTransaction` to end charging
 9. Receive completion notification
 
+### Refused or failed start and stop
+
+A start or stop that is refused before anything is waited for is answered
+once, with no `waiting` before it:
+
+- Start (P-245): `{"status": "error", "stage": "start", "info": <reason>, "id": -1}`.
+  `info` is one short English text per kind of refusal; the details (database
+  and Redsys errors, tag and card ids) stay in the evsys-back log.
+
+  | Cause | `info` |
+  |-------|--------|
+  | No card without failed payments that is valid for another month | No usable payment card. Add a new card or contact support. |
+  | The chosen card has failed payments | The selected card failed on a previous payment. Choose another card. |
+  | The chosen card expires within a month | The selected card expires within a month. Add a new card. |
+  | The chosen card is not the user's | The selected card was not found. Choose another card. |
+  | A previous session is owed and could not be charged now | Your previous session could not be paid. Update your payment method. |
+  | The charge of a previous session is still being processed | Payment for your previous session is still being processed. Try again in a minute. |
+  | Central system not connected, or it did not take the command | The charging station is unavailable or did not accept the command. Try again later. |
+  | Anything else | The session could not be started. Try again later or contact support. |
+
+  The texts are in `impl/core/start_errors.go`. A start that is sent but does
+  not begin within 90 s ends with `{"status": "error", "stage": "start", "info": "timeout"}`.
+- Stop (P-233): `{"status": "error", "stage": "stop", "info": <error text>, "id": <transaction id>}`.
+
 ---
 
 ## Data Models
