@@ -1365,7 +1365,8 @@ Returns the central system response (varies by command).
 
 ### GET /api/v1/log/{name}
 
-Read log entries by name.
+Read log entries by name. Admins and operators only: the logs carry RFID tags
+in clear and the payment log (P-232; before it any signed-in user could read them).
 
 **Path Parameters:**
 
@@ -1378,6 +1379,14 @@ Read log entries by name.
 **Success Response:**
 
 Returns log entries, newest first; the structure depends on the log.
+
+**Error Responses:**
+
+| Status | Description |
+|--------|-------------|
+| 400 | Failed to read the log |
+| 401 | No or invalid token |
+| 403 | Insufficient permissions (not admin/operator) |
 
 ---
 
