@@ -19,7 +19,7 @@ const (
 type Core interface {
 	AuthenticateByToken(ctx context.Context, token string) (*entity.User, error)
 	UserTag(ctx context.Context, user *entity.User) (string, error)
-	WsRequest(request *entity.UserRequest) error
+	WsRequest(user *entity.User, request *entity.UserRequest) error
 	// SeesTransactionInFull tells whether the user may see the money of the
 	// session: its owner, an admin or an operator (P-230).
 	SeesTransactionInFull(ctx context.Context, user *entity.User, transactionId int) (bool, error)

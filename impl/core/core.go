@@ -645,6 +645,11 @@ func (c *Core) SendCommand(command *entity.CentralSystemCommand, user *entity.Us
 	if err != nil {
 		return nil, err
 	}
+	if command.FeatureName == featureRemoteStop {
+		if err = c.checkCommandStop(user, command); err != nil {
+			return nil, err
+		}
+	}
 	return c.cs.SendCommand(command), nil
 }
 
@@ -941,8 +946,9 @@ func (c *Core) SetOrder(ctx context.Context, user *entity.User, order *entity.Pa
 	return order, nil
 }
 
-// WsRequest handler for requests made via websocket
-func (c *Core) WsRequest(request *entity.UserRequest) error {
+// WsRequest handler for requests made via websocket; user is who signed in
+// on the connection.
+func (c *Core) WsRequest(user *entity.User, request *entity.UserRequest) error {
 	if c.cs == nil {
 		return fmt.Errorf("central system is not connected")
 	}
@@ -960,6 +966,12 @@ func (c *Core) WsRequest(request *entity.UserRequest) error {
 		}
 		command = entity.NewCommandStartTransaction(request.ChargePointId, request.ConnectorId, request.Token)
 	case entity.StopTransaction:
+		ctx, cancel := context.WithTimeout(context.Background(), stopCheckTimeout)
+		err := c.checkStopAccess(ctx, user, request.ChargePointId, request.ConnectorId, request.TransactionId)
+		cancel()
+		if err != nil {
+			return err
+		}
 		command = entity.NewCommandStopTransaction(request.ChargePointId, request.ConnectorId, request.TransactionId)
 	case entity.CheckStatus:
 		return nil

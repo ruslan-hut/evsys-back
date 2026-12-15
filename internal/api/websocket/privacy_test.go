@@ -60,7 +60,7 @@ func (c testCore) UserTag(_ context.Context, user *entity.User) (string, error) 
 	return "tag-" + user.UserId, nil
 }
 
-func (c testCore) WsRequest(_ *entity.UserRequest) error { return nil }
+func (c testCore) WsRequest(*entity.User, *entity.UserRequest) error { return nil }
 
 // testStatusReader gives every listener one priced meter value per tick.
 type testStatusReader struct{}

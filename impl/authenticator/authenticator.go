@@ -23,8 +23,12 @@ const (
 // commands allowed only for admins
 var adminCommands = []string{"ChangeConfiguration", "SetChargingProfile", "ClearChargingProfile", "GetDiagnostics"}
 
-// commands allowed for all users
-var userCommands = []string{"RemoteStartTransaction", "RemoteStopTransaction"}
+// commands allowed for all users. RemoteStopTransaction is then limited to
+// the user's own session by the core (P-233). RemoteStartTransaction is not
+// here: its payload is the id tag the session is billed to, so a user could
+// charge on someone else's tag; users start over the WebSocket, which always
+// sends their own tag. Admins and operators still have it.
+var userCommands = []string{"RemoteStopTransaction"}
 
 type Authenticator struct {
 	logger   *slog.Logger
