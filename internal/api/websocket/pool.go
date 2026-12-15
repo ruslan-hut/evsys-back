@@ -4,12 +4,15 @@ import (
 	"evsys-back/entity"
 	"fmt"
 	"log/slog"
+	"sync"
 )
 
 // PoolClient defines the interface that clients must implement to work with the Pool
 type PoolClient interface {
-	SendChan() chan []byte
 	Subscription() SubscriptionType
+	// SendResponse and WsResponse queue a message for the client and return
+	// at once: they never wait for the connection. A client that cannot keep
+	// up closes itself (P-234).
 	SendResponse(status entity.ResponseStatus, info string)
 	WsResponse(response *entity.WsResponse)
 	RemoteAddr() string
@@ -18,100 +21,106 @@ type PoolClient interface {
 	PowerUser() bool
 }
 
-// Pool manages WebSocket client connections and message broadcasting
+// Pool manages WebSocket client connections and message broadcasting.
+//
+// The pool has no goroutine of its own (P-234). It used to run one loop that
+// both delivered events and took unregistrations over unbuffered channels;
+// a delivery stuck on one client's full queue and that client's close
+// waiting for its unregister blocked each other, and the whole pool with
+// them. Now the client set is guarded by mu, held only to add, remove or copy
+// clients, and delivery runs on a copy outside mu with sends that never
+// block. Unregister therefore never waits for a delivery, also when a
+// delivery itself closes an overflowing client.
 type Pool struct {
-	register   chan PoolClient
-	unregister chan PoolClient
-	clients    map[PoolClient]bool
-	broadcast  chan []byte
-	logEvent   chan *entity.WsResponse
-	chpEvent   chan *entity.WsResponse
-	logger     *slog.Logger
+	mu      sync.RWMutex
+	clients map[PoolClient]struct{}
+	// order keeps one order of the greeting and the events for every
+	// client, as the single loop did.
+	order  sync.Mutex
+	logger *slog.Logger
 }
 
 // NewPool creates a new WebSocket connection pool
 func NewPool(logger *slog.Logger) *Pool {
 	return &Pool{
-		register:   make(chan PoolClient),
-		unregister: make(chan PoolClient),
-		clients:    make(map[PoolClient]bool),
-		broadcast:  make(chan []byte),
-		logEvent:   make(chan *entity.WsResponse),
-		chpEvent:   make(chan *entity.WsResponse),
-		logger:     logger,
+		clients: make(map[PoolClient]struct{}),
+		logger:  logger,
 	}
 }
 
-// Start begins the pool's event loop for managing client connections and broadcasting messages
-func (p *Pool) Start() {
-	for {
-		select {
-		case client := <-p.register:
-			p.clients[client] = true
-			client.SendResponse(entity.Ping, "new connection")
-		case client := <-p.unregister:
-			if _, ok := p.clients[client]; ok {
-				delete(p.clients, client)
-				close(client.SendChan())
-			} else {
-				p.logger.Warn(fmt.Sprintf("pool: unregistered unknown %s: total connections: %v", client.RemoteAddr(), len(p.clients)))
-			}
-		case message := <-p.broadcast:
-			for client := range p.clients {
-				if client.Subscription() == Broadcast {
-					client.SendChan() <- message
-				}
-			}
-		case message := <-p.logEvent:
-			// ListenLog already refuses anyone else; checked again here so
-			// that no other way to the subscription can open the log.
-			for client := range p.clients {
-				if client.Subscription() == LogEvent && client.PowerUser() {
-					client.WsResponse(message)
-				}
-			}
-		case message := <-p.chpEvent:
-			var masked *entity.WsResponse
-			for client := range p.clients {
-				if client.Subscription() != ChargePointEvent {
-					continue
-				}
-				if client.PowerUser() {
-					client.WsResponse(message)
-					continue
-				}
-				if masked == nil {
-					masked = maskedChpEvent(message)
-				}
-				client.WsResponse(masked)
-			}
+// Start is kept for its callers: the pool needs no goroutine any more.
+func (p *Pool) Start() {}
+
+// Register adds a client to the pool and greets it.
+func (p *Pool) Register(client PoolClient) {
+	p.order.Lock()
+	defer p.order.Unlock()
+	p.mu.Lock()
+	p.clients[client] = struct{}{}
+	p.mu.Unlock()
+	client.SendResponse(entity.Ping, "new connection")
+}
+
+// Unregister removes a client from the pool. It never waits for a delivery.
+func (p *Pool) Unregister(client PoolClient) {
+	p.mu.Lock()
+	_, ok := p.clients[client]
+	delete(p.clients, client)
+	total := len(p.clients)
+	p.mu.Unlock()
+	if !ok {
+		p.logger.Warn(fmt.Sprintf("pool: unregistered unknown %s: total connections: %v", client.RemoteAddr(), total))
+	}
+}
+
+// size is the number of registered clients.
+func (p *Pool) size() int {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return len(p.clients)
+}
+
+func (p *Pool) snapshot() []PoolClient {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	list := make([]PoolClient, 0, len(p.clients))
+	for client := range p.clients {
+		list = append(list, client)
+	}
+	return list
+}
+
+// SendLogEvent sends a log event to all clients subscribed to LogEvent
+func (p *Pool) SendLogEvent(message *entity.WsResponse) {
+	p.order.Lock()
+	defer p.order.Unlock()
+	// ListenLog already refuses anyone else; checked again here so
+	// that no other way to the subscription can open the log.
+	for _, client := range p.snapshot() {
+		if client.Subscription() == LogEvent && client.PowerUser() {
+			client.WsResponse(message)
 		}
 	}
 }
 
-// Register adds a client to the pool
-func (p *Pool) Register(client PoolClient) {
-	p.register <- client
-}
-
-// Unregister removes a client from the pool
-func (p *Pool) Unregister(client PoolClient) {
-	p.unregister <- client
-}
-
-// SendLogEvent sends a log event to all clients subscribed to LogEvent
-func (p *Pool) SendLogEvent(msg *entity.WsResponse) {
-	p.logEvent <- msg
-}
-
 // SendChpEvent sends a charge point event to all clients subscribed to ChargePointEvent
-func (p *Pool) SendChpEvent(msg *entity.WsResponse) {
-	p.chpEvent <- msg
-}
-
-// Broadcast sends a message to all clients subscribed to Broadcast
-func (p *Pool) Broadcast(message []byte) {
-	p.broadcast <- message
+func (p *Pool) SendChpEvent(message *entity.WsResponse) {
+	p.order.Lock()
+	defer p.order.Unlock()
+	var masked *entity.WsResponse
+	for _, client := range p.snapshot() {
+		if client.Subscription() != ChargePointEvent {
+			continue
+		}
+		if client.PowerUser() {
+			client.WsResponse(message)
+			continue
+		}
+		if masked == nil {
+			masked = maskedChpEvent(message)
+		}
+		client.WsResponse(masked)
+	}
 }
 
 // maskedChpEvent is the charge point event as a user who is not an admin or

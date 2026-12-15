@@ -112,7 +112,7 @@ entity/                     Domain models and DTOs (26 files)
 
 **Repository Pattern**: All handlers depend on interfaces defined in `impl/core/`, not concrete implementations. Storage is switchable between MongoDB and in-memory mock via config.
 
-**WebSocket Pool**: `internal/api/http/server.go` manages concurrent WebSocket connections with channels. Three subscription types: broadcast, log-event, charge-point-event.
+**WebSocket Pool**: `internal/api/websocket` (`pool.go`, `client.go`); two subscription types: log-event, charge-point-event. Since P-234 the pool has no goroutine: a mutex-guarded client set, delivery on a copy of it, and sends that never block (`WsResponse` queues; a full queue of 256 closes the client). A client's `send` channel is never closed; closing cancels the client's context, which stops the write pump and the listeners, and `Unregister` never waits for a delivery. Keepalive: ping 30 s, pong wait 75 s, write deadline 10 s (constants in `client.go`). Keep these rules when changing it: a blocking send there stops events for every client.
 
 **WebSocket privacy (P-150, P-230)**: what a client gets depends on who signed in, decided in evsys-back on the way out:
 - `ListenTransaction`: the price (response `price`, `meter_value.price`) only for the session's owner, admins and operators - `Core.SeesTransactionInFull`, the same rule as `/transactions/info` (`impl/core/transaction_privacy.go`).

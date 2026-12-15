@@ -14,14 +14,37 @@ import (
 	"github.com/gorilla/websocket"
 )
 
+// Connection keepalive (P-234). A dead peer (a phone gone from the network)
+// used to hold a write until the kernel gave up and was never noticed by the
+// reader. The server now pings every pingPeriod and drops the connection when
+// nothing, not even a pong, has come for pongWait; every write must finish
+// within writeWait. Browsers and OkHttp answer pings by themselves. pingPeriod
+// stays well under nginx's default proxy_read_timeout of 60 s, so the pings
+// also keep a quiet connection open through the proxy.
+const (
+	writeWait  = 10 * time.Second
+	pongWait   = 75 * time.Second
+	pingPeriod = 30 * time.Second
+	// sendQueue is how many messages may wait for a slow client; one more
+	// closes it.
+	sendQueue = 256
+)
+
 // Client represents a WebSocket connection with user state and message handling
 type Client struct {
 	ws           *websocket.Conn
 	user         *entity.User
 	core         Core
 	statusReader StatusReader
-	send         chan []byte
-	logger       *slog.Logger
+	// send is never closed: a send can not panic. ctx is cancelled when the
+	// client closes; the write pump and the listeners stop on it.
+	send   chan []byte
+	ctx    context.Context
+	cancel context.CancelFunc
+	// logger gets the user once signed in, while the pool may log the
+	// client's overflow from another goroutine.
+	logger       atomic.Pointer[slog.Logger]
+	overflowed   atomic.Bool
 	pool         *Pool
 	id           string
 	listeners    map[int]string
@@ -31,6 +54,9 @@ type Client struct {
 	// powerUser is set once the user signs in as an admin or an operator; the
 	// pool reads it from its own goroutine.
 	powerUser atomic.Bool
+
+	// keepalive, the constants above; fields so that a test can shorten them
+	writeWait, pongWait, pingPeriod time.Duration
 }
 
 // NewClient creates a new WebSocket client
@@ -41,18 +67,29 @@ func NewClient(
 	statusReader StatusReader,
 	logger *slog.Logger,
 ) *Client {
-	return &Client{
+	ctx, cancel := context.WithCancel(context.Background())
+	c := &Client{
 		ws:           ws,
 		core:         core,
 		statusReader: statusReader,
-		send:         make(chan []byte, 256),
-		logger:       logger,
+		send:         make(chan []byte, sendQueue),
+		ctx:          ctx,
+		cancel:       cancel,
 		pool:         pool,
 		id:           "",
 		subscription: ChargePointEvent,
 		listeners:    make(map[int]string),
 		mux:          sync.Mutex{},
+		writeWait:    writeWait,
+		pongWait:     pongWait,
+		pingPeriod:   pingPeriod,
 	}
+	c.logger.Store(logger)
+	return c
+}
+
+func (c *Client) log() *slog.Logger {
+	return c.logger.Load()
 }
 
 // Start registers the client with the pool and starts the read/write pumps
@@ -60,11 +97,6 @@ func (c *Client) Start() {
 	c.pool.Register(c)
 	go c.writePump()
 	go c.readPump()
-}
-
-// SendChan returns the client's send channel (implements PoolClient)
-func (c *Client) SendChan() chan []byte {
-	return c.send
 }
 
 // Subscription returns the client's current subscription type (implements PoolClient)
@@ -95,46 +127,79 @@ func (c *Client) SendResponse(status entity.ResponseStatus, info string) {
 	c.WsResponse(response)
 }
 
-// WsResponse marshals and sends a response to the client (implements PoolClient)
+// WsResponse marshals and queues a response for the client (implements
+// PoolClient). It never blocks: a closed client drops the message, and a
+// client whose queue is full is closed (P-234).
 func (c *Client) WsResponse(response *entity.WsResponse) {
 	if c.isClosed.Load() {
 		return
 	}
 	data, err := json.Marshal(response)
-	if err == nil {
-		c.send <- data
-	} else {
-		c.logger.Error("send response", sl.Err(err))
+	if err != nil {
+		c.log().Error("send response", sl.Err(err))
+		return
+	}
+	select {
+	case c.send <- data:
+	default:
+		if c.overflowed.CompareAndSwap(false, true) {
+			c.log().Warn("ws: client does not keep up, closing",
+				slog.String("remote_addr", c.RemoteAddr()),
+				slog.Int("queued", len(c.send)))
+		}
+		c.close()
 	}
 }
 
+// writePump is the only writer of messages and pings. It closes the
+// connection when it ends, after a close frame when the client was closed
+// from elsewhere; that also ends the read pump.
 func (c *Client) writePump() {
+	ticker := time.NewTicker(c.pingPeriod)
 	defer func() {
+		ticker.Stop()
 		c.close()
+		_ = c.ws.Close()
 	}()
-	for message := range c.send {
-		err := c.ws.WriteMessage(websocket.TextMessage, message)
-		if err != nil {
-			c.logger.Error("write message", sl.Err(err))
+	for {
+		select {
+		case <-c.ctx.Done():
+			_ = c.ws.WriteControl(websocket.CloseMessage, []byte{}, time.Now().Add(c.writeWait))
 			return
+		case message := <-c.send:
+			_ = c.ws.SetWriteDeadline(time.Now().Add(c.writeWait))
+			if err := c.ws.WriteMessage(websocket.TextMessage, message); err != nil {
+				c.log().Error("write message", sl.Err(err))
+				return
+			}
+		case <-ticker.C:
+			_ = c.ws.SetWriteDeadline(time.Now().Add(c.writeWait))
+			if err := c.ws.WriteMessage(websocket.PingMessage, nil); err != nil {
+				c.log().Debug("write ping", sl.Err(err))
+				return
+			}
 		}
 	}
-
-	_ = c.ws.WriteMessage(websocket.CloseMessage, []byte{})
 }
 
 func (c *Client) readPump() {
 	defer func() {
 		c.close()
 	}()
+	// Any frame from the peer, a pong included, proves it is there.
+	c.ws.SetPongHandler(func(string) error {
+		return c.ws.SetReadDeadline(time.Now().Add(c.pongWait))
+	})
 	for {
+		_ = c.ws.SetReadDeadline(time.Now().Add(c.pongWait))
 		_, message, err := c.ws.ReadMessage()
 		if err != nil {
 			if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseNormalClosure, websocket.CloseNoStatusReceived) {
-				c.logger.Warn("read pump: unexpected close")
+				c.log().Warn("read pump: unexpected close")
 			}
 			break
 		}
+		// the clients' own keepalive, text or binary (Android): no answer
 		if string(message) == "ping" {
 			continue
 		}
@@ -142,13 +207,13 @@ func (c *Client) readPump() {
 		var userRequest entity.UserRequest
 		err = json.Unmarshal(message, &userRequest)
 		if err != nil {
-			c.logger.Error("read pump: unmarshal", sl.Err(err))
+			c.log().Error("read pump: unmarshal", sl.Err(err))
 			c.SendResponse(entity.Error, "invalid request")
 			continue
 		}
 
 		if err = userRequest.Validate(); err != nil {
-			c.logger.Error("read pump: validation", sl.Err(err))
+			c.log().Error("read pump: validation", sl.Err(err))
 			c.SendResponse(entity.Error, fmt.Sprintf("validation: %v", err))
 			continue
 		}
@@ -172,10 +237,10 @@ func (c *Client) readPump() {
 			}
 
 			if c.user != nil {
-				c.logger = c.logger.With(
+				c.logger.Store(c.log().With(
 					slog.String("user", c.user.Username),
-					sl.Secret("id", c.id))
-				c.logger.Debug("ws: user authenticated")
+					sl.Secret("id", c.id)))
+				c.log().Debug("ws: user authenticated")
 			}
 		}
 
@@ -188,7 +253,7 @@ func (c *Client) readPump() {
 
 		err = c.core.WsRequest(c.user, &userRequest)
 		if err != nil {
-			c.logger.Error("ws: read pump", sl.Err(err))
+			c.log().Error("ws: read pump", sl.Err(err))
 			// A stop that is refused or fails must be answered: the clients
 			// wait for the stop stage and would hang (P-233). id lets
 			// evsys-front route it to the session's channel.
@@ -222,7 +287,7 @@ func (c *Client) readPump() {
 		case entity.ListenTransaction:
 			_, err = c.statusReader.SaveStatus(c.id, entity.StageListen, userRequest.TransactionId)
 			if err != nil {
-				c.logger.Error("read pump: save status Listen", sl.Err(err))
+				c.log().Error("read pump: save status Listen", sl.Err(err))
 			}
 			_, ok := c.listeners[userRequest.TransactionId]
 			if !ok {
@@ -277,10 +342,13 @@ func (c *Client) restoreUserState(userState *entity.UserStatus) {
 	}
 }
 
+// close is idempotent and never waits: it stops the write pump and the
+// listeners and leaves the pool, whose Unregister does not wait for a
+// delivery. The write pump closes the connection.
 func (c *Client) close() {
 	if c.isClosed.CompareAndSwap(false, true) {
+		c.cancel()
 		c.pool.Unregister(c)
-		_ = c.ws.Close()
 	}
 }
 

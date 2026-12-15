@@ -222,9 +222,17 @@ Connect to `/ws` to establish a WebSocket connection. After connection, authenti
 
 After authentication, clients can subscribe to different event types:
 
-1. **Broadcast** - Receive all broadcast messages
-2. **LogEvent** - Receive log update events
-3. **ChargePointEvent** - Receive charge point status changes (default)
+1. **LogEvent** (`ListenLog`) - Receive log update events; admins and operators only
+2. **ChargePointEvent** (`ListenChargePoints`) - Receive charge point status changes (default)
+
+### Keepalive and slow clients
+
+The server sends a protocol-level ping every 30 s and closes a connection
+that sends nothing, not even a pong, for 75 s; each write must finish within
+10 s. Browsers and OkHttp answer pings by themselves. A client's own `ping`
+message (text or binary) is still accepted and gets no answer. A client that
+does not read falls behind: once 256 messages wait for it, the server closes
+the connection, and the client reconnects as after any other drop (P-234).
 
 ### Transaction Flow Example
 

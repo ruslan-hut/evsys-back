@@ -322,7 +322,6 @@ func (s *Server) Start() error {
 	}
 
 	s.pool = websocket.NewPool(s.log)
-	go s.pool.Start()
 
 	// start listening for log updates, if update received, send it to all subscribed clients
 	s.broadcaster = websocket.NewBroadcaster(s.pool, s.statusReader, s.log)
