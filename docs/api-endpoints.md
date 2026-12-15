@@ -952,6 +952,14 @@ Get detailed state information about a specific transaction.
 
 Returns a [ChargeState](#chargestate-object) object with transaction details and current state.
 
+**Another user's session.** Any signed-in user may open a session on a
+shared station, but only the session's owner (its `user_tag.user_id`, or
+for a session without one an `id_tag` registered to the user), admins and
+operators get it in full. Everyone else gets `price`, `payment_billed`,
+`payment_amount`, `payment_order` and every `meter_values[].price` as `0`,
+and no `payment_method`, `payment_orders`, `payment_error`, `payment_plan`,
+`tariff`, `username`, `id_tag`, `id_tag_note` or `user_tag`.
+
 ```json
 {
   "transaction_id": 12345,

@@ -48,7 +48,7 @@ func (s *stubTransactions) GetFilteredTransactions(_ context.Context, _ *entity.
 	s.filter = f
 	return nil, nil
 }
-func (s *stubTransactions) GetTransaction(context.Context, string, int, int) (any, error) {
+func (s *stubTransactions) GetTransaction(context.Context, *entity.User, int) (any, error) {
 	return nil, nil
 }
 func (s *stubTransactions) GetRecentChargePoints(context.Context, string) (any, error) {
