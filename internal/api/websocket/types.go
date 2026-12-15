@@ -10,7 +10,6 @@ import (
 type SubscriptionType string
 
 const (
-	Broadcast        SubscriptionType = "broadcast"
 	LogEvent         SubscriptionType = "log-event"
 	ChargePointEvent SubscriptionType = "charge-point-event"
 )

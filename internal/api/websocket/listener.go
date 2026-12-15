@@ -31,15 +31,17 @@ func (c *Client) listenForTransactionStart(timeStart time.Time) {
 
 	for {
 		select {
+		case <-c.ctx.Done():
+			return
 		case <-ticker.C:
-			if c.isClosed.Load() {
-				return
-			}
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(c.ctx, 5*time.Second)
 			transaction, err := c.statusReader.GetTransactionAfter(ctx, c.id, timeStart)
 			cancel()
 			if err != nil {
-				c.logger.Error("get transaction", sl.Err(err))
+				if c.ctx.Err() != nil {
+					return // closed while asking
+				}
+				c.log().Error("get transaction", sl.Err(err))
 				continue
 			}
 			if transaction.TransactionId > -1 {
@@ -74,7 +76,7 @@ func (c *Client) listenForTransactionStart(timeStart time.Time) {
 
 func (c *Client) listenForTransactionStop(timeStart time.Time, transactionId int) {
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(c.ctx, 5*time.Second)
 	_, err := c.statusReader.GetTransaction(ctx, transactionId)
 	cancel()
 	if err != nil {
@@ -106,15 +108,17 @@ func (c *Client) listenForTransactionStop(timeStart time.Time, transactionId int
 
 	for {
 		select {
+		case <-c.ctx.Done():
+			return
 		case <-ticker.C:
-			if c.isClosed.Load() {
-				return
-			}
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(c.ctx, 5*time.Second)
 			transaction, err := c.statusReader.GetTransaction(ctx, transactionId)
 			cancel()
 			if err != nil {
-				c.logger.Error("get transaction", sl.Err(err))
+				if c.ctx.Err() != nil {
+					return // closed while asking
+				}
+				c.log().Error("get transaction", sl.Err(err))
 				continue
 			}
 			if transaction.IsFinished {
@@ -172,9 +176,11 @@ func (c *Client) listenForTransactionState(transactionId int) {
 	// the values go without the price.
 	access := transactionAccess{}
 
-	for range ticker.C {
-		if c.isClosed.Load() {
+	for {
+		select {
+		case <-c.ctx.Done():
 			return
+		case <-ticker.C:
 		}
 		c.mux.Lock()
 		_, ok := c.listeners[transactionId]
@@ -182,7 +188,7 @@ func (c *Client) listenForTransactionState(transactionId int) {
 		if !ok {
 			return
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(c.ctx, 5*time.Second)
 		values, _ := c.statusReader.GetLastMeterValues(ctx, transactionId, lastMeterValue)
 		cancel()
 		if values == nil {
@@ -209,7 +215,9 @@ func (c *Client) listenForTransactionState(transactionId int) {
 				MeterValue:      &values[i],
 			})
 			lastMeterValue = values[i].Time
-			time.Sleep(meterValuePause)
+			if !c.sleep(meterValuePause) {
+				return
+			}
 		}
 	}
 }
@@ -229,13 +237,28 @@ func (a *transactionAccess) full(c *Client, transactionId int) bool {
 	if c.user == nil {
 		return false
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(c.ctx, 5*time.Second)
 	inFull, err := c.core.SeesTransactionInFull(ctx, c.user, transactionId)
 	cancel()
 	if err != nil {
-		c.logger.Error("listen transaction: check access", slog.Int("transaction_id", transactionId), sl.Err(err))
+		c.log().Error("listen transaction: check access", slog.Int("transaction_id", transactionId), sl.Err(err))
 		return false
 	}
 	a.known, a.inFull = true, inFull
 	return inFull
+}
+
+// sleep waits d, or less when the client closes: false then.
+func (c *Client) sleep(d time.Duration) bool {
+	if d <= 0 {
+		return c.ctx.Err() == nil
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-c.ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
 }
