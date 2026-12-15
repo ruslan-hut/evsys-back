@@ -239,6 +239,9 @@ func (s *Server) routes(router chi.Router, log *slog.Logger, core Core, oauth OA
 				r.Delete("/webhooks/subscribers/{id}", webhooks.Delete(log, core))
 				r.Get("/webhooks/health", webhooks.Health(log, core))
 				r.Get("/webhooks/failures", webhooks.Failures(log, core))
+
+				// evsys logs carry RFID tags and the payment log (P-232)
+				r.Get("/log/{name}", helper.Log(log, core))
 			})
 
 			r.Post("/csc", centralsystem.Command(log, core))
@@ -271,8 +274,6 @@ func (s *Server) routes(router chi.Router, log *slog.Logger, core Core, oauth OA
 			r.Get("/report/status", report.StationStatusStatistics(log, core))
 			r.Get("/report/concurrency", report.SiteConcurrencyStatistics(log, core))
 			r.Get("/report/dashboard", report.Dashboard(log, core))
-
-			r.Get("/log/{name}", helper.Log(log, core))
 		})
 
 		// service-to-service payment endpoints (API key auth)
