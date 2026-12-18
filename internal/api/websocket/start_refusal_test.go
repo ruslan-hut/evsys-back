@@ -83,6 +83,7 @@ type startSetup struct {
 	debt      bool // a finished session not charged yet; Redsys declines
 	csFails   bool
 	paymentId string // the card chosen in the app
+	freePlan  bool   // the owner is on an active plan that costs nothing
 }
 
 func newStartServer(t *testing.T, s startSetup) (*httptest.Server, *countingCS, *startStatusReader) {
@@ -91,6 +92,10 @@ func newStartServer(t *testing.T, s startSetup) (*httptest.Server, *countingCS, 
 	db := database_mock.NewMockDB()
 	tag := &entity.UserTag{UserId: wsOwnerId, IdTag: wsStartTag, Username: "owner"}
 	require.NoError(t, db.AddUserTag(ctx, tag))
+	if s.freePlan {
+		db.SeedPaymentPlan(&entity.PaymentPlan{PlanId: "free", IsActive: true})
+		db.SeedUser(&entity.User{Username: tag.Username, UserId: wsOwnerId, PaymentPlan: "free"})
+	}
 	for _, card := range s.cards {
 		card.UserId = wsOwnerId
 		require.NoError(t, db.SavePaymentMethod(ctx, card))
@@ -191,7 +196,19 @@ func TestStartTransactionRefusal(t *testing.T) {
 }
 
 func TestStartTransactionAccepted(t *testing.T) {
-	srv, cs, sr := newStartServer(t, startSetup{cards: []*entity.PaymentMethod{goodCard()}})
+	for _, tc := range []struct {
+		name  string
+		setup startSetup
+	}{
+		{"card on file", startSetup{cards: []*entity.PaymentMethod{goodCard()}}},
+		{"free plan, no card", startSetup{freePlan: true}}, // P-251
+	} {
+		t.Run(tc.name, func(t *testing.T) { testStartAccepted(t, tc.setup) })
+	}
+}
+
+func testStartAccepted(t *testing.T, setup startSetup) {
+	srv, cs, sr := newStartServer(t, setup)
 	c := dial(t, srv)
 	c.signIn("tok-owner")
 	c.sendStart("tok-owner", "")

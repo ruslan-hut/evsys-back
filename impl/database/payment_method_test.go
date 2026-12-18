@@ -85,3 +85,42 @@ func TestReopenFailedPayment(t *testing.T) {
 		t.Errorf("reopened transaction: billed %d error %q amount %d", tx.PaymentBilled, tx.PaymentError, tx.PaymentAmount)
 	}
 }
+
+func TestGetUserPaymentPlan(t *testing.T) {
+	m := testMongo(t)
+	ctx := context.Background()
+	seed(t, m, collectionPaymentPlans,
+		entity.PaymentPlan{PlanId: "free", IsActive: true},
+		entity.PaymentPlan{PlanId: "old", IsActive: false},
+	)
+	seed(t, m, collectionUsers,
+		entity.User{Username: "prok", PaymentPlan: "free"},
+		entity.User{Username: "retired", PaymentPlan: "old"},
+		entity.User{Username: "plain"},
+	)
+
+	tests := []struct {
+		username string
+		want     string // plan id; "" for none
+	}{
+		{"prok", "free"},
+		{"retired", ""},
+		{"plain", ""},
+		{"nobody", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.username, func(t *testing.T) {
+			plan, err := m.GetUserPaymentPlan(ctx, tt.username)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := ""
+			if plan != nil {
+				got = plan.PlanId
+			}
+			if got != tt.want {
+				t.Errorf("plan %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

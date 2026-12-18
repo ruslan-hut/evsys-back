@@ -25,6 +25,7 @@ type MockDB struct {
 	chargeStates       map[int]*entity.ChargeState          // key: transactionId
 	meterValues        map[int][]entity.TransactionMeter    // key: transactionId
 	paymentMethods     map[string][]*entity.PaymentMethod   // key: userId
+	paymentPlans       map[string]*entity.PaymentPlan       // key: planId
 	invoiceProfiles    map[string]*entity.InvoiceProfile    // key: userId
 	paymentOrders      map[int]*entity.PaymentOrder         // key: orderId
 	ordersByTx         map[int]*entity.PaymentOrder         // key: transactionId
@@ -62,6 +63,7 @@ func (db *MockDB) clear() {
 	db.chargeStates = make(map[int]*entity.ChargeState)
 	db.meterValues = make(map[int][]entity.TransactionMeter)
 	db.paymentMethods = make(map[string][]*entity.PaymentMethod)
+	db.paymentPlans = make(map[string]*entity.PaymentPlan)
 	db.invoiceProfiles = make(map[string]*entity.InvoiceProfile)
 	db.paymentOrders = make(map[int]*entity.PaymentOrder)
 	db.ordersByTx = make(map[int]*entity.PaymentOrder)
@@ -97,6 +99,13 @@ func (db *MockDB) SeedUser(user *entity.User) {
 	if user.Token != "" {
 		db.tokens[user.Token] = user
 	}
+}
+
+// SeedPaymentPlan adds a payment plan to the mock database
+func (db *MockDB) SeedPaymentPlan(plan *entity.PaymentPlan) {
+	db.mux.Lock()
+	defer db.mux.Unlock()
+	db.paymentPlans[plan.PlanId] = plan
 }
 
 // SeedInvite adds a test invite code to the mock database
@@ -143,6 +152,20 @@ func (db *MockDB) GetUser(_ context.Context, username string) (*entity.User, err
 		return nil, fmt.Errorf("user %w", entity.ErrNotFound)
 	}
 	return user, nil
+}
+
+func (db *MockDB) GetUserPaymentPlan(_ context.Context, username string) (*entity.PaymentPlan, error) {
+	db.mux.RLock()
+	defer db.mux.RUnlock()
+	user, ok := db.users[username]
+	if !ok || user.PaymentPlan == "" {
+		return nil, nil
+	}
+	plan, ok := db.paymentPlans[user.PaymentPlan]
+	if !ok || !plan.IsActive {
+		return nil, nil
+	}
+	return plan, nil
 }
 
 func (db *MockDB) GetUserById(_ context.Context, userId string) (*entity.User, error) {

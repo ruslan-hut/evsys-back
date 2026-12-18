@@ -2159,7 +2159,8 @@ func (c *Core) dispatchPaymentWarning(ctx context.Context, w entity.PaymentWarni
 // validateStartTransactionPaymentMethod ensures the user has a usable payment
 // method (fail_count == 0) before a remote start is dispatched. If the request
 // names a specific PaymentMethodId, that method must belong to the user and be
-// usable; otherwise at least one usable method must exist.
+// usable; otherwise at least one usable method must exist. A session billed on
+// a free plan needs no card, but what the user still owes is settled first.
 func (c *Core) validateStartTransactionPaymentMethod(ctx context.Context, request *entity.UserRequest) error {
 	tag, err := c.repo.GetUserTag(ctx, request.Token)
 	if err != nil {
@@ -2171,6 +2172,10 @@ func (c *Core) validateStartTransactionPaymentMethod(ctx context.Context, reques
 
 	if err = c.settleOutstanding(ctx, tag); err != nil {
 		return err
+	}
+
+	if c.startsFree(ctx, tag.Username, time.Now()) {
+		return nil
 	}
 
 	methods, err := c.repo.GetPaymentMethods(ctx, tag.UserId)
@@ -2201,6 +2206,29 @@ func (c *Core) validateStartTransactionPaymentMethod(ctx context.Context, reques
 		}
 	}
 	return refuse(ErrNoPaymentMethod, "no usable payment method; add a new card or contact support")
+}
+
+// startsFree reports whether a session started now would be billed on a plan
+// that costs nothing, so no card is needed (P-251). It picks the plan as evsys
+// does when the session starts (billing choosePaymentPlan): the user's own
+// active plan while its time window is open, the default plan otherwise. Any
+// failure to read a plan counts as paid.
+func (c *Core) startsFree(ctx context.Context, username string, now time.Time) bool {
+	if username == "" {
+		return false
+	}
+	plan, err := c.repo.GetUserPaymentPlan(ctx, username)
+	if err != nil {
+		c.log.Warn("read user payment plan", slog.String("user", username), sl.Err(err))
+		return false
+	}
+	if plan == nil || !plan.IsCurrentTimeRange(now) {
+		if plan, err = c.repo.GetDefaultPaymentPlan(ctx); err != nil {
+			c.log.Warn("read default payment plan", sl.Err(err))
+			return false
+		}
+	}
+	return plan != nil && plan.IsFree()
 }
 
 // settleOutstanding charges what the user still owes before a new session

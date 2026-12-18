@@ -128,6 +128,16 @@ func (m *MongoDB) GetDefaultPaymentPlan(ctx context.Context) (*entity.PaymentPla
 	return findOne[entity.PaymentPlan](m, ctx, collectionPaymentPlans, filter)
 }
 
+// GetUserPaymentPlan returns the user's own plan if it is active, or nil.
+func (m *MongoDB) GetUserPaymentPlan(ctx context.Context, username string) (*entity.PaymentPlan, error) {
+	user, err := m.GetUser(ctx, username)
+	if user == nil || user.PaymentPlan == "" {
+		return nil, err
+	}
+	filter := bson.D{{Key: "plan_id", Value: user.PaymentPlan}, {Key: "is_active", Value: true}}
+	return findOne[entity.PaymentPlan](m, ctx, collectionPaymentPlans, filter)
+}
+
 // ListMailSubscriptionsByReport returns the subscriptions of one report type.
 // Documents written before the report field existed are statistic ones.
 func (m *MongoDB) ListMailSubscriptionsByReport(ctx context.Context, report string) ([]*entity.MailSubscription, error) {
