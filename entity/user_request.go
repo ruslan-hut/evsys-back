@@ -12,7 +12,11 @@ const (
 	StopListenTransaction CommandName = "StopListenTransaction"
 	ListenChargePoints    CommandName = "ListenChargePoints"
 	ListenLog             CommandName = "ListenLog"
-	PingConnection        CommandName = "PingConnection"
+	// StopListenLog and StopListenChargePoints are what evsys-front sends on
+	// leaving a page (P-260).
+	StopListenLog          CommandName = "StopListenLog"
+	StopListenChargePoints CommandName = "StopListenChargePoints"
+	PingConnection         CommandName = "PingConnection"
 )
 
 type UserRequest struct {

@@ -308,3 +308,39 @@ func TestMaskedChpEventIsACopy(t *testing.T) {
 	assert.Equal(t, "id tag: "+wsTag+"; status: Accepted", msg.Info)
 	assert.Equal(t, "id tag: "+wsTagShown+"; status: Accepted", masked.Info)
 }
+
+// evsys-front unsubscribes on leaving a page: the commands are accepted and
+// StopListenLog ends the log events.
+func TestStopListen(t *testing.T) {
+	srv, pool := newTestServer(t)
+	logEvent := &entity.WsResponse{Status: entity.Event, Stage: entity.LogEvent, Info: "log"}
+	chpEvent := &entity.WsResponse{Status: entity.Event, Stage: entity.ChargePointEvent, Info: "chp"}
+
+	c := dial(t, srv)
+	// sendOk sends a command, then a ping, and fails on any error before the pong
+	sendOk := func(command entity.CommandName) {
+		t.Helper()
+		c.send("tok-admin", command, 0)
+		c.send("tok-admin", entity.PingConnection, 0)
+		c.next(func(r map[string]any) bool {
+			require.NotEqual(t, string(entity.Error), r["status"], "answer to %s: %v", command, r)
+			return r["status"] == string(entity.Ping)
+		})
+	}
+
+	sendOk(entity.ListenLog)
+	pool.SendLogEvent(logEvent)
+	c.next(stage(entity.LogEvent))
+
+	sendOk(entity.StopListenChargePoints)
+	pool.SendLogEvent(logEvent)
+	c.next(stage(entity.LogEvent))
+
+	sendOk(entity.StopListenLog)
+	pool.SendLogEvent(logEvent)
+	pool.SendChpEvent(chpEvent)
+	c.next(func(r map[string]any) bool {
+		require.NotEqual(t, string(entity.LogEvent), r["stage"], "log event after StopListenLog")
+		return stage(entity.ChargePointEvent)(r)
+	})
+}

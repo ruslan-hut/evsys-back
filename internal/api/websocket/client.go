@@ -301,8 +301,12 @@ func (c *Client) readPump() {
 				continue
 			}
 			c.setSubscription(LogEvent)
+		case entity.StopListenLog:
+			c.stopSubscription(LogEvent)
 		case entity.ListenChargePoints:
 			c.setSubscription(ChargePointEvent)
+		case entity.StopListenChargePoints:
+			// charge point events are every connection's default: nothing to stop
 		case entity.PingConnection:
 			c.SendResponse(entity.Ping, fmt.Sprintf("pong %s", c.id))
 		default:
@@ -342,6 +346,16 @@ func (c *Client) setSubscription(subscription SubscriptionType) {
 	c.mux.Lock()
 	defer c.mux.Unlock()
 	c.subscription = subscription
+}
+
+// stopSubscription returns to the default subscription if the client is on
+// subscription; a client already on another one keeps it.
+func (c *Client) stopSubscription(subscription SubscriptionType) {
+	c.mux.Lock()
+	defer c.mux.Unlock()
+	if c.subscription == subscription {
+		c.subscription = ChargePointEvent
+	}
 }
 
 func (c *Client) restoreUserState(userState *entity.UserStatus) {

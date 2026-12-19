@@ -55,14 +55,16 @@ var validStopReasons = map[string]bool{
 
 // WebSocket command names
 var validWsCommands = map[string]bool{
-	"StartTransaction":      true,
-	"StopTransaction":       true,
-	"CheckStatus":           true,
-	"ListenTransaction":     true,
-	"StopListenTransaction": true,
-	"ListenChargePoints":    true,
-	"ListenLog":             true,
-	"PingConnection":        true,
+	"StartTransaction":       true,
+	"StopTransaction":        true,
+	"CheckStatus":            true,
+	"ListenTransaction":      true,
+	"StopListenTransaction":  true,
+	"ListenChargePoints":     true,
+	"ListenLog":              true,
+	"StopListenLog":          true,
+	"StopListenChargePoints": true,
+	"PingConnection":         true,
 }
 
 // Email regex pattern (RFC 5322 simplified)
