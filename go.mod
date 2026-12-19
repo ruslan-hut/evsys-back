@@ -6,7 +6,7 @@ toolchain go1.24.7
 
 require (
 	firebase.google.com/go v3.13.0+incompatible
-	github.com/go-chi/chi/v5 v5.2.3
+	github.com/go-chi/chi/v5 v5.5.0
 	github.com/go-chi/render v1.0.3
 	github.com/go-playground/validator/v10 v10.30.1
 	github.com/gorilla/websocket v1.5.3
