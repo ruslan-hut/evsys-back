@@ -20,8 +20,10 @@ type LogEntry struct {
 	Level string    `json:"level"`
 }
 
-func SetupLogger(env, path string) *slog.Logger {
-	var logger *slog.Logger
+// SetupLogger returns the service logger and its BackLog, which copies the
+// records of Warn and above to back_log once started.
+func SetupLogger(env, path string) (*slog.Logger, *BackLog) {
+	var handler slog.Handler
 	var logFile *os.File
 	var err error
 
@@ -36,20 +38,15 @@ func SetupLogger(env, path string) *slog.Logger {
 
 	switch env {
 	case envLocal:
-		logger = slog.New(
-			slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug}),
-		)
+		handler = slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug})
 	case envDev:
-		logger = slog.New(
-			slog.NewJSONHandler(logFile, &slog.HandlerOptions{Level: slog.LevelDebug}),
-		)
+		handler = slog.NewJSONHandler(logFile, &slog.HandlerOptions{Level: slog.LevelDebug})
 	case envProd:
-		logger = slog.New(
-			slog.NewJSONHandler(logFile, &slog.HandlerOptions{Level: slog.LevelInfo}),
-		)
+		handler = slog.NewJSONHandler(logFile, &slog.HandlerOptions{Level: slog.LevelInfo})
 	}
 
-	return logger
+	backLog := newBackLog(handler)
+	return slog.New(newTeeHandler(handler, backLog)), backLog
 }
 
 func logFilePath(path string) string {

@@ -755,10 +755,10 @@ func (c *Core) SavePaymentMethod(ctx context.Context, user *entity.User, pm *ent
 	pm.UserId = user.UserId
 	pm.UserName = user.Username
 	if err := c.repo.SavePaymentMethod(ctx, pm); err != nil {
-		c.payLog(ctx, "error", "method", "save payment method failed for user %s: %v", user.Username, err)
+		c.payLog(ctx, entity.LogLevelError, "method", "save payment method failed for user %s: %v", user.Username, err)
 		return err
 	}
-	c.payLog(ctx, "info", "method", "saved payment method for user %s (card %s)", user.Username, pm.Description)
+	c.payLog(ctx, entity.LogLevelInfo, "method", "saved payment method for user %s (card %s)", user.Username, pm.Description)
 	c.collectDebtsAsync(pm.UserId, pm.Identifier)
 	return nil
 }
@@ -773,10 +773,10 @@ func (c *Core) UpdatePaymentMethod(ctx context.Context, user *entity.User, pm *e
 	pm.UserId = user.UserId
 	pm.UserName = user.Username
 	if err := c.repo.UpdatePaymentMethod(ctx, pm); err != nil {
-		c.payLog(ctx, "error", "method", "update payment method failed for user %s: %v", user.Username, err)
+		c.payLog(ctx, entity.LogLevelError, "method", "update payment method failed for user %s: %v", user.Username, err)
 		return err
 	}
-	c.payLog(ctx, "info", "method", "updated payment method for user %s (card %s)", user.Username, pm.Description)
+	c.payLog(ctx, entity.LogLevelInfo, "method", "updated payment method for user %s (card %s)", user.Username, pm.Description)
 	return nil
 }
 
@@ -790,10 +790,10 @@ func (c *Core) DeletePaymentMethod(ctx context.Context, user *entity.User, pm *e
 	// delete only methods, belonging to user that requested deletion
 	pm.UserId = user.UserId
 	if err := c.repo.DeletePaymentMethod(ctx, pm); err != nil {
-		c.payLog(ctx, "error", "method", "delete payment method failed for user %s: %v", user.Username, err)
+		c.payLog(ctx, entity.LogLevelError, "method", "delete payment method failed for user %s: %v", user.Username, err)
 		return err
 	}
-	c.payLog(ctx, "info", "method", "deleted payment method for user %s (card %s)", user.Username, pm.Description)
+	c.payLog(ctx, entity.LogLevelInfo, "method", "deleted payment method for user %s (card %s)", user.Username, pm.Description)
 	return nil
 }
 
@@ -1555,7 +1555,7 @@ func (c *Core) payTransaction(ctx context.Context, transactionId int, opts payOp
 		if e := c.repo.DeletePaymentRetry(ctx, transactionId); e != nil {
 			log.With(sl.Err(e)).Error("failed to delete payment retry for expired card")
 		}
-		c.payLog(ctx, "error", "pay",
+		c.payLog(ctx, entity.LogLevelError, "pay",
 			"transaction %d: payment method expired (user %s); retry queue cleared",
 			transactionId, tag.Username)
 		return fmt.Errorf("payment method expired for transaction %d", transactionId)
@@ -1618,7 +1618,7 @@ func (c *Core) payTransaction(ctx context.Context, transactionId int, opts payOp
 		sl.Secret("cof_txnid", paymentMethod.CofTid),
 	).Info("sending payment request")
 
-	c.payLog(ctx, "info", "pay",
+	c.payLog(ctx, entity.LogLevelInfo, "pay",
 		"transaction %d: charging %.2f on order %s (user %s, card %s)",
 		transactionId, float64(amount)/100, orderNumber, tag.Username, paymentMethod.Description)
 
@@ -1665,13 +1665,13 @@ func (c *Core) failBeforePayment(ctx context.Context, transaction *entity.Transa
 	}
 	if retry, _ := c.repo.GetPaymentRetry(ctx, transaction.TransactionId); retry != nil {
 		warning.Attempt = retry.Attempt
-		c.payLog(ctx, "error", "pay",
+		c.payLog(ctx, entity.LogLevelError, "pay",
 			"transaction %d: %s for user %s; next retry attempt %d at %s",
 			transaction.TransactionId, reason, tag.Username, retry.Attempt,
 			retry.NextRetryTime.Format(time.RFC3339))
 	} else {
 		warning.Exhausted = true
-		c.payLog(ctx, "error", "pay",
+		c.payLog(ctx, entity.LogLevelError, "pay",
 			"transaction %d: %s for user %s; retries exhausted",
 			transaction.TransactionId, reason, tag.Username)
 	}
@@ -1712,7 +1712,7 @@ func (c *Core) ReturnPayment(ctx context.Context, transactionId int) error {
 
 	orderNumber := fmt.Sprintf("%d", transaction.PaymentOrder)
 
-	c.payLog(ctx, "info", "refund",
+	c.payLog(ctx, entity.LogLevelInfo, "refund",
 		"transaction %d: refund requested %.2f on order %s",
 		transactionId, float64(amount)/100, orderNumber)
 
@@ -1756,7 +1756,7 @@ func (c *Core) ReturnByOrder(ctx context.Context, orderId string, amount int) er
 		return fmt.Errorf("order amount %d is less than return amount %d", order.Amount, amount)
 	}
 
-	c.payLog(ctx, "info", "refund",
+	c.payLog(ctx, entity.LogLevelInfo, "refund",
 		"order %s: refund requested %.2f", orderId, float64(amount)/100)
 
 	refund := RefundRequest{
@@ -1938,7 +1938,7 @@ func (c *Core) processPaymentResponse(ctx context.Context, resp *CaptureResponse
 		if e := c.repo.SavePaymentOrder(ctx, order); e != nil {
 			log.With(sl.Err(e)).Error("failed to save refund order")
 		}
-		c.payLog(ctx, "info", "refund",
+		c.payLog(ctx, entity.LogLevelInfo, "refund",
 			"order %d: refunded %.2f (user %s)",
 			order.Order, float64(amount)/100, order.UserName)
 		return
@@ -1972,7 +1972,7 @@ func (c *Core) processPaymentResponse(ctx context.Context, resp *CaptureResponse
 		// the session is paid: queue its invoice (never fails the payment)
 		c.enqueueInvoice(ctx, transaction, order.UserId)
 
-		c.payLog(ctx, "info", "pay",
+		c.payLog(ctx, entity.LogLevelInfo, "pay",
 			"transaction %d: payment captured %.2f on order %d (user %s)",
 			order.TransactionId, float64(order.Amount)/100, order.Order, order.UserName)
 
@@ -1995,21 +1995,21 @@ func (c *Core) processPaymentResponse(ctx context.Context, resp *CaptureResponse
 				// so a card shut out by failed payments can be charged again
 				if e := c.repo.RenewPaymentMethod(ctx, &pm); e != nil {
 					log.With(sl.Err(e)).Error("failed to renew payment method from response")
-					c.payLog(ctx, "error", "method",
+					c.payLog(ctx, entity.LogLevelError, "method",
 						"enrollment: failed to renew card for user %s: %v", pm.UserName, e)
 				} else {
 					log.With(sl.Secret("identifier", pm.Identifier)).Info("payment method renewed")
-					c.payLog(ctx, "info", "method",
+					c.payLog(ctx, entity.LogLevelInfo, "method",
 						"enrollment: card renewed for user %s (expiry %s)", pm.UserName, pm.ExpiryDate)
 					c.collectDebtsAsync(pm.UserId, pm.Identifier)
 				}
 			} else if e := c.repo.SavePaymentMethod(ctx, &pm); e != nil {
 				log.With(sl.Err(e)).Error("failed to save payment method from response")
-				c.payLog(ctx, "error", "method",
+				c.payLog(ctx, entity.LogLevelError, "method",
 					"enrollment: failed to save card for user %s: %v", pm.UserName, e)
 			} else {
 				log.With(sl.Secret("identifier", pm.Identifier)).Info("payment method saved")
-				c.payLog(ctx, "info", "method",
+				c.payLog(ctx, entity.LogLevelInfo, "method",
 					"enrollment: card saved for user %s (expiry %s)", pm.UserName, pm.ExpiryDate)
 				c.collectDebtsAsync(pm.UserId, pm.Identifier)
 			}
@@ -2100,18 +2100,18 @@ func (c *Core) closeOrderOnError(ctx context.Context, order *entity.PaymentOrder
 			warning.ChargePointId = transaction.ChargePointId
 			if order.Debt && queued == nil {
 				warning.Exhausted = true
-				c.payLog(ctx, "error", "debt",
+				c.payLog(ctx, entity.LogLevelError, "debt",
 					"transaction %d: unpaid session not collected on order %d (%s); next try after the user's next successful payment",
 					order.TransactionId, order.Order, result)
 			} else if retry, _ := c.repo.GetPaymentRetry(ctx, order.TransactionId); retry != nil {
 				warning.Attempt = retry.Attempt
-				c.payLog(ctx, "error", "pay",
+				c.payLog(ctx, entity.LogLevelError, "pay",
 					"transaction %d: payment failed on order %d (%s); next retry attempt %d at %s",
 					order.TransactionId, order.Order, result, retry.Attempt,
 					retry.NextRetryTime.Format(time.RFC3339))
 			} else {
 				warning.Exhausted = true
-				c.payLog(ctx, "error", "pay",
+				c.payLog(ctx, entity.LogLevelError, "pay",
 					"transaction %d: payment failed on order %d (%s); retries exhausted",
 					order.TransactionId, order.Order, result)
 			}
@@ -2257,7 +2257,7 @@ func (c *Core) settleOutstanding(ctx context.Context, tag *entity.UserTag) error
 func (c *Core) settleTransaction(ctx context.Context, tag *entity.UserTag, t *entity.Transaction) error {
 	id := t.TransactionId
 	if t.PaymentBilled < t.PaymentAmount {
-		c.payLog(ctx, "info", "pay",
+		c.payLog(ctx, entity.LogLevelInfo, "pay",
 			"transaction %d: charging now, user %s is starting a new session", id, tag.Username)
 		if err := c.guardPayment(ctx, id, func() error { return c.PayTransaction(ctx, id) }); err != nil {
 			return refuse(ErrUnpaidSession, "previous session %d could not be paid: %v; update your payment method", id, err)
@@ -2272,7 +2272,7 @@ func (c *Core) settleTransaction(ctx context.Context, tag *entity.UserTag, t *en
 		if c.pickFreshPaymentMethod(ctx, tag.UserId, "") == nil {
 			return refuse(ErrUnpaidSession, "previous session %d is unpaid (%s); add a new payment method", id, t.PaymentError)
 		}
-		c.payLog(ctx, "info", "retry",
+		c.payLog(ctx, entity.LogLevelInfo, "retry",
 			"transaction %d: charging now, user %s is starting a new session", id, tag.Username)
 		if err := c.guardPayment(ctx, id, func() error { return c.retryOne(ctx, id, retry.Attempt) }); err != nil {
 			return refuse(ErrUnpaidSession, "previous session %d could not be paid: %v; update your payment method", id, err)
@@ -2349,7 +2349,7 @@ func (c *Core) collectDebts(ctx context.Context, userId, identifier string) {
 			continue
 		}
 
-		c.payLog(ctx, "info", "debt",
+		c.payLog(ctx, entity.LogLevelInfo, "debt",
 			"transaction %d: collecting unpaid %.2f (%s) from user %s",
 			id, float64(t.PaymentAmount)/100, t.PaymentError, card.UserName)
 		opts := payOptions{card: card, debt: true}
@@ -2518,7 +2518,7 @@ func (c *Core) guardPayment(ctx context.Context, transactionId int, step func() 
 				slog.Any("panic", r),
 				slog.String("stack", string(debug.Stack())),
 			).Error("payment processing panicked")
-			c.payLog(ctx, "error", "pay", "transaction %d: internal error while processing payment", transactionId)
+			c.payLog(ctx, entity.LogLevelError, "pay", "transaction %d: internal error while processing payment", transactionId)
 			err = fmt.Errorf("transaction %d: panic: %v", transactionId, r)
 		}
 	}()
@@ -2679,7 +2679,7 @@ func (c *Core) retryOne(ctx context.Context, transactionId int, attempt int) err
 	}
 
 	log.Info("retrying payment")
-	c.payLog(ctx, "info", "retry",
+	c.payLog(ctx, entity.LogLevelInfo, "retry",
 		"transaction %d: retry attempt %d starting", transactionId, attempt)
 	if e := c.PayTransaction(ctx, transactionId); e != nil {
 		log.With(sl.Err(e)).Warn("payment retry failed")
@@ -2712,7 +2712,7 @@ func (c *Core) ForcePaymentRetry(ctx context.Context, author *entity.User, trans
 		slog.Int("attempt", attempt),
 	).Info("force payment retry requested")
 
-	c.payLog(ctx, "info", "retry",
+	c.payLog(ctx, entity.LogLevelInfo, "retry",
 		"transaction %d: force retry requested by %s (last attempt %d)",
 		transactionId, author.Username, attempt)
 

@@ -105,7 +105,7 @@ func (c *Core) enqueueInvoice(ctx context.Context, transaction *entity.Transacti
 		return
 	}
 	if created {
-		c.payLog(ctx, "info", "invoice", "transaction %d: invoice queued (user %s)", transaction.TransactionId, userId)
+		c.payLog(ctx, entity.LogLevelInfo, "invoice", "transaction %d: invoice queued (user %s)", transaction.TransactionId, userId)
 	}
 }
 
@@ -215,7 +215,7 @@ func (c *Core) runInvoice(ctx context.Context, job *entity.InvoiceJob) {
 	}
 
 	c.finishInvoice(ctx, job, entity.InvoiceJobDone, "")
-	c.payLog(ctx, "info", "invoice", "transaction %d: invoice %s issued", job.TransactionId, job.HoldedInvoiceId)
+	c.payLog(ctx, entity.LogLevelInfo, "invoice", "transaction %d: invoice %s issued", job.TransactionId, job.HoldedInvoiceId)
 }
 
 // invoiceContact returns the customer's Holded contact, creating it on the
@@ -295,23 +295,23 @@ func (c *Core) failInvoice(ctx context.Context, job *entity.InvoiceJob, err erro
 		// the key or its rights: the job is fine, the operator must act
 		job.NextAttemptTime = now.Add(unauthorizedDelay)
 		log.Error("invoice: Holded rejected the key")
-		c.payLog(ctx, "error", "invoice", "transaction %d: Holded rejected the API key or its permissions: %v", job.TransactionId, err)
+		c.payLog(ctx, entity.LogLevelError, "invoice", "transaction %d: Holded rejected the API key or its permissions: %v", job.TransactionId, err)
 	case known && creating && he.Ambiguous():
 		job.Status = entity.InvoiceJobNeedsCheck
 		log.Error("invoice: the document may exist in Holded, job stopped")
-		c.payLog(ctx, "error", "invoice",
+		c.payLog(ctx, entity.LogLevelError, "invoice",
 			"transaction %d: no reliable answer from Holded, the document may exist (step %q, invoice %q); check the account before repeating: %v",
 			job.TransactionId, job.Step, job.HoldedInvoiceId, err)
 	case known && !he.Retryable():
 		job.Status = entity.InvoiceJobFailed
 		log.Error("invoice: Holded refused")
-		c.payLog(ctx, "error", "invoice", "transaction %d: Holded refused the invoice: %v", job.TransactionId, err)
+		c.payLog(ctx, entity.LogLevelError, "invoice", "transaction %d: Holded refused the invoice: %v", job.TransactionId, err)
 	default:
 		job.Attempt++
 		if job.Attempt >= maxInvoiceAttempts {
 			job.Status = entity.InvoiceJobFailed
 			log.Error("invoice: retries exhausted")
-			c.payLog(ctx, "error", "invoice", "transaction %d: invoice failed after %d attempts: %v", job.TransactionId, job.Attempt, err)
+			c.payLog(ctx, entity.LogLevelError, "invoice", "transaction %d: invoice failed after %d attempts: %v", job.TransactionId, job.Attempt, err)
 			break
 		}
 		delay := invoiceDelays[min(job.Attempt-1, len(invoiceDelays)-1)]
@@ -348,7 +348,7 @@ func (c *Core) saveInvoiceJob(ctx context.Context, job *entity.InvoiceJob) bool 
 	c.log.With(sl.Err(err), slog.Int("transaction_id", job.TransactionId),
 		slog.String("holded_invoice", job.HoldedInvoiceId), slog.String("step", job.Step)).
 		Error("invoice: failed to save job progress")
-	c.payLog(ctx, "error", "invoice",
+	c.payLog(ctx, entity.LogLevelError, "invoice",
 		"transaction %d: could not save progress (step %q, Holded invoice %q): %v",
 		job.TransactionId, job.Step, job.HoldedInvoiceId, err)
 	return false
@@ -423,7 +423,7 @@ func (c *Core) ResolveInvoiceJob(ctx context.Context, author *entity.User, trans
 	if err := c.repo.UpdateInvoiceJob(ctx, job); err != nil {
 		return nil, fmt.Errorf("save invoice job: %w", err)
 	}
-	c.payLog(ctx, "info", "invoice", "transaction %d: invoice job %s -> %s (step %q, Holded invoice %q) by %s",
+	c.payLog(ctx, entity.LogLevelInfo, "invoice", "transaction %d: invoice job %s -> %s (step %q, Holded invoice %q) by %s",
 		transactionId, previous, job.Status, job.Step, job.HoldedInvoiceId, author.Username)
 	return job, nil
 }

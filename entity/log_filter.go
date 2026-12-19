@@ -24,10 +24,12 @@ type LogFilter struct {
 	// Level matches exactly: importance on the system log, level on the
 	// backend and payment logs. Not applicable to the error log.
 	Level string
+	// Levels, when not empty, replaces Level: a record at any of them.
+	Levels []string
 }
 
 // HasFilters reports whether any narrowing criteria are set.
 func (f *LogFilter) HasFilters() bool {
 	return f != nil && (f.From != nil || f.To != nil || f.ChargePointId != "" || f.LocationId != "" || f.Limit > 0 ||
-		f.Search != "" || f.Category != "" || f.Level != "")
+		f.Search != "" || f.Category != "" || f.Level != "" || len(f.Levels) > 0)
 }

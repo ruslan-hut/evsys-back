@@ -127,6 +127,8 @@ entity/                     Domain models and DTOs (26 files)
 - dev: JSON to file (DEBUG)
 - prod: JSON to file (INFO)
 
+**Backend log page (P-259)**: records of Warn and above are also written to `back_log`, which `/log/backend` and MCP `read_log back` read (`internal/lib/logger/backlog.go`): a tee handler queues them (1024, a full queue drops and counts), one writer goroutine started in `main.go` after Mongo connects; its own errors go to the file only. `mod` becomes the category. TTL 30 days (`EnsureBackLogIndexes`). Log levels on `back_log`/`payment_log` are the marks the pages read: `entity.LogLevelError` `!`, `LogLevelWarn` `?`, `LogLevelInfo` `i`; payment records before P-259 carry `error`/`info`.
+
 **Secret Masking**: `internal/lib/sl/sl.go` provides `sl.Secret()` that shows only first 5 characters in logs.
 
 **Redsys Payment Integration**: `impl/redsys/` provides the Redsys REST API client behind an adapter pattern (`core.RedsysClient` interface). Supports:

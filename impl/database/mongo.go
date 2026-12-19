@@ -231,7 +231,9 @@ func logQuery(logFilter *entity.LogFilter, fields logFields) bson.D {
 	if logFilter.Category != "" && fields.category != "" {
 		filter = append(filter, bson.E{Key: fields.category, Value: logFilter.Category})
 	}
-	if logFilter.Level != "" && fields.level != "" {
+	if len(logFilter.Levels) > 0 && fields.level != "" {
+		filter = append(filter, bson.E{Key: fields.level, Value: bson.D{{Key: "$in", Value: logFilter.Levels}}})
+	} else if logFilter.Level != "" && fields.level != "" {
 		filter = append(filter, bson.E{Key: fields.level, Value: logFilter.Level})
 	}
 	if logFilter.Search != "" && len(fields.search) > 0 {

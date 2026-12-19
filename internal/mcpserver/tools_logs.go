@@ -28,7 +28,7 @@ type readLogInput struct {
 	ChargePointId string `json:"charge_point_id,omitempty" jsonschema:"only records of this charge point (sys and errors logs)"`
 	Search        string `json:"search,omitempty" jsonschema:"case-insensitive substring of the record text (on errors: info, error code or vendor error code)"`
 	Category      string `json:"category,omitempty" jsonschema:"exact match on the OCPP feature for sys (e.g. StatusNotification, BootNotification, MeterValues), the category for back and pay, the error code for errors"`
-	Level         string `json:"level,omitempty" jsonschema:"exact match on level for back and pay (e.g. error, warn, info). Sys records mostly carry no importance, so this filter rarely matches there"`
+	Level         string `json:"level,omitempty" jsonschema:"level for back and pay: error, warn or info (matches both the marks !, ?, i and the words older records carry). Sys records mostly carry no importance, so this filter rarely matches there"`
 	Limit         int    `json:"limit,omitempty" jsonschema:"maximum number of records, newest first; default 100, at most 1000"`
 }
 
@@ -53,6 +53,7 @@ func (t *tools) readLog(ctx context.Context, user *entity.User, in readLogInput)
 		Search:        strings.TrimSpace(in.Search),
 		Category:      strings.TrimSpace(in.Category),
 		Level:         strings.TrimSpace(in.Level),
+		Levels:        messageLevels(name, in.Level),
 		Limit:         int64(n),
 	})
 	if err != nil {
@@ -72,6 +73,25 @@ func (t *tools) readLog(ctx context.Context, user *entity.User, in readLogInput)
 		result["truncated"] = fmt.Sprintf("limit of %d reached: older matching records exist; narrow the period or filter further", n)
 	}
 	return result, nil
+}
+
+// messageLevels turns a level word into the values back and pay records
+// carry: the marks the log pages read, and the words older payment records
+// were written with. Nil leaves the exact match on Level.
+func messageLevels(log, level string) []string {
+	if log != "back" && log != "pay" {
+		return nil
+	}
+	switch strings.ToLower(strings.TrimSpace(level)) {
+	case "error", "!":
+		return []string{entity.LogLevelError, "error"}
+	case "warn", "warning", "?":
+		return []string{entity.LogLevelWarn, "warn", "warning"}
+	case "info", "i":
+		return []string{entity.LogLevelInfo, "", "info"}
+	default:
+		return nil
+	}
 }
 
 type errorSummaryInput struct {

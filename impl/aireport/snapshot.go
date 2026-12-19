@@ -698,6 +698,21 @@ func digestSysLog(records []entity.FeatureMessage, station func(string) *Station
 // listed; info records are only counted.
 var notableLevels = map[string]bool{"error": true, "warn": true, "warning": true, "fatal": true, "panic": true}
 
+// levelName reads both the marks the log pages use ("!", "?") and the words
+// older payment records carry.
+func levelName(level string) string {
+	switch l := strings.ToLower(strings.TrimSpace(level)); l {
+	case entity.LogLevelError:
+		return "error"
+	case entity.LogLevelWarn:
+		return "warn"
+	case "", entity.LogLevelInfo:
+		return "info"
+	default:
+		return l
+	}
+}
+
 func (s *Service) readMessageLog(ctx context.Context, name string, from, to time.Time) (*LogDigest, error) {
 	raw, err := s.repo.ReadLog(ctx, name, &entity.LogFilter{From: &from, To: &to, Limit: maxLogRecords})
 	if err != nil {
@@ -715,7 +730,7 @@ func (s *Service) readMessageLog(ctx context.Context, name string, from, to time
 	}
 	events := newEventSet()
 	for _, r := range records {
-		level := strings.ToLower(strings.TrimSpace(r.Level))
+		level := levelName(r.Level)
 		d.ByCategory[r.Category]++
 		d.ByLevel[level]++
 		if notableLevels[level] {

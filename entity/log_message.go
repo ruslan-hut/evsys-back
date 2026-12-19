@@ -11,3 +11,11 @@ type LogMessage struct {
 	Text      string    `json:"text" bson:"text" validate:"omitempty"`
 	Timestamp time.Time `json:"timestamp" bson:"timestamp"`
 }
+
+// Levels of a LogMessage as the log pages read them: "!" an error, "?" a
+// warning, anything else info.
+const (
+	LogLevelError = "!"
+	LogLevelWarn  = "?"
+	LogLevelInfo  = "i"
+)

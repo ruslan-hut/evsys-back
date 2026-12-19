@@ -40,7 +40,9 @@ func main() {
 	flag.Parse()
 
 	conf := config.GetConfig(*configPath)
-	log := logger.SetupLogger(conf.Env, *logPath)
+	log, backLog := logger.SetupLogger(conf.Env, *logPath)
+	backLogCtx, stopBackLog := context.WithCancel(context.Background())
+	defer stopBackLog()
 
 	var err error
 	if conf.Mongo.Enabled {
@@ -53,6 +55,13 @@ func main() {
 			log.Error("mongo client", sl.Err(err))
 			return
 		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		err = mongo.EnsureBackLogIndexes(ctx)
+		cancel()
+		if err != nil {
+			log.Error("back_log indexes", sl.Err(err))
+		}
+		backLog.Start(backLogCtx, mongo)
 	} else {
 		log.Info("using mock db")
 		mockDb = databasemock.NewMockDB()
@@ -281,6 +290,8 @@ func main() {
 
 	// Close MongoDB connection
 	if mongo != nil {
+		stopBackLog()
+		backLog.Wait()
 		if err := mongo.Close(); err != nil {
 			log.Error("mongodb close", sl.Err(err))
 		} else {
