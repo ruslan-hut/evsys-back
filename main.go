@@ -101,6 +101,14 @@ func main() {
 	coreHandler.SetAuth(auth)
 	coreHandler.SetReports(rep)
 
+	planLocation, err := time.LoadLocation(conf.TimeZone)
+	if err != nil {
+		log.Error("time zone", slog.String("time_zone", conf.TimeZone), sl.Err(err))
+		return
+	}
+	log.Info("payment plan time zone", slog.String("time_zone", planLocation.String()))
+	coreHandler.SetPlanLocation(planLocation)
+
 	if conf.CentralSystem.Enabled {
 		log.With(
 			slog.String("url", conf.CentralSystem.Url),

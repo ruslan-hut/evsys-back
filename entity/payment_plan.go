@@ -21,7 +21,9 @@ func (p *PaymentPlan) IsFree() bool {
 // IsCurrentTimeRange reports whether the plan applies at now. It repeats
 // evsys's PaymentPlan.IsCurrentTimeRange, which picks the plan a session is
 // billed on: no start and end time - always; only one of them - never; a
-// window may run past midnight. now is in the server's local time, as in evsys.
+// window may run past midnight. The window is wall-clock time in now's
+// location, so the caller passes now in the plan time zone (time_zone in the
+// config, Europe/Madrid on prod), as evsys does.
 func (p *PaymentPlan) IsCurrentTimeRange(now time.Time) bool {
 	if p.StartTime == "" && p.EndTime == "" {
 		return true

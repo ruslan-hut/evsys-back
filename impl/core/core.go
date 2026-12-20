@@ -59,6 +59,7 @@ type Core struct {
 	invoiceSettings      InvoiceSettings
 	invoiceUnsaved       sync.Map // transaction id -> Holded invoice id, progress not saved
 	stopPaymentProcessor chan struct{}
+	planLocation         *time.Location
 	log                  *slog.Logger
 }
 
@@ -161,9 +162,16 @@ type RefundRequest struct {
 
 func New(log *slog.Logger, repo Repository) *Core {
 	return &Core{
-		repo: repo,
-		log:  log.With(sl.Module("impl.core")),
+		repo:         repo,
+		planLocation: time.UTC,
+		log:          log.With(sl.Module("impl.core")),
 	}
+}
+
+// SetPlanLocation sets the time zone payment plan windows are read in. It must
+// match evsys's time_zone, which picks the plan a session is billed on.
+func (c *Core) SetPlanLocation(location *time.Location) {
+	c.planLocation = location
 }
 
 func (c *Core) SetAuth(auth Authenticator) {
@@ -2208,15 +2216,17 @@ func (c *Core) validateStartTransactionPaymentMethod(ctx context.Context, reques
 	return refuse(ErrNoPaymentMethod, "no usable payment method; add a new card or contact support")
 }
 
-// startsFree reports whether a session started now would be billed on a plan
-// that costs nothing, so no card is needed (P-251). It picks the plan as evsys
-// does when the session starts (billing choosePaymentPlan): the user's own
-// active plan while its time window is open, the default plan otherwise. Any
-// failure to read a plan counts as paid.
+// startsFree reports whether a session started at now would be billed on a
+// plan that costs nothing, so no card is needed (P-251). It picks the plan as
+// evsys does when the session starts (billing choosePaymentPlan): the user's
+// own active plan while its time window is open, the default plan otherwise.
+// The window is read in the plan time zone (time_zone, Europe/Madrid on prod).
+// Any failure to read a plan counts as paid.
 func (c *Core) startsFree(ctx context.Context, username string, now time.Time) bool {
 	if username == "" {
 		return false
 	}
+	now = now.In(c.planLocation)
 	plan, err := c.repo.GetUserPaymentPlan(ctx, username)
 	if err != nil {
 		c.log.Warn("read user payment plan", slog.String("user", username), sl.Err(err))

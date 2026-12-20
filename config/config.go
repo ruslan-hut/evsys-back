@@ -9,7 +9,7 @@ import (
 
 type Config struct {
 	Env         string `yaml:"env" env-default:"local"`
-	TimeZone    string `yaml:"time_zone" env-default:"UTC"`
+	TimeZone    string `yaml:"time_zone" env-default:"Europe/Madrid"`
 	LogRecords  int64  `yaml:"log_records" env-default:"0"`
 	FirebaseKey string `yaml:"firebase_key" env-default:""`
 	Listen      struct {

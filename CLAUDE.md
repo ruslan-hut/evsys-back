@@ -52,6 +52,32 @@ mapping in `impl/database/mongo.go`.
 document, which is what keeps fields this service does not model from being
 wiped on save. Keep it that way.
 
+### Rule: payment plan and price
+
+The same text stands in the CLAUDE.md of evsys and evsys-back; change both.
+
+- A tag with no username gets no plan and `payment_amount` 0 (CC terminal
+  sessions are paid on the terminal).
+- Otherwise the user's own active plan, if now is inside its window; else the
+  default plan, read from the database at every start. There is no plan per
+  location.
+- The window (`start_time` / `end_time`, "15:04") is wall-clock time in
+  `time_zone` from the config (Europe/Madrid on prod, `vars.TIME_ZONE` in both
+  repos; the two services must agree). No start and end - always; only one -
+  never; start after end runs past midnight; both ends inclusive.
+- Price in cents, each part rounded down: the first 60 minutes carry no hourly
+  part, after that whole minutes × `price_per_hour` / 60; plus Wh consumed ×
+  `price_per_kwh` / 1000, a negative meter difference counting as 0 (evsys
+  `billing.price`). The tests pin the current values; changing the formula or
+  the rounding is the owner's decision.
+- evsys picks the plan once, at session start (`Affleck.choosePaymentPlan`);
+  evsys-back repeats the pick in `Core.startsFree` to decide whether a card is
+  needed. evsys `TestChoosePaymentPlanMadridWindow` and evsys-back
+  `TestStartsFreeMadridWindow` use the same instants; keep them in step.
+- `time_zone` is shared with other uses on purpose (evsys logs, evsys-back
+  nothing else as of P-273) rather than a separate plan key: one value to keep
+  equal across the two services, not two.
+
 ## Build and Run Commands
 
 ```bash
@@ -119,7 +145,7 @@ entity/                     Domain models and DTOs (26 files)
 - `ListenLog` (`log-event`, the whole evsys log): admins and operators only; the pool checks the role again on fan-out. `StopListenLog` (evsys-front, on leaving the page; P-260) returns a client on `log-event` to the default `charge-point-event`; `StopListenChargePoints` is accepted and changes nothing, since that subscription is everyone's default.
 - Stopping a session (WS `StopTransaction`, `POST /csc` `RemoteStopTransaction`; P-233): admins and operators always; anyone else only their own running session, on the charge point and connector it runs on - `Core.checkStopAccess` (`impl/core/stop_access.go`), one check for both paths. A refused WS stop is answered `{status: error, stage: stop, info, id}`: the clients wait for the stop stage. `/csc` `RemoteStartTransaction` is admins and operators only - its payload is the id tag the session is billed to; users start over the WebSocket, which always sends their own tag.
 - A refused or failed WS `StartTransaction` (card check, unpaid session, central system; P-245) is answered `{status: error, stage: start, info, id: -1}`; `info` is `core.StartRefusalInfo` - one user-facing text per sentinel in `impl/core/start_errors.go`, never the error text. A new refusal in the start path gets a sentinel there, or the client sees the general text.
-- WS `StartTransaction` needs a usable card unless the session would be billed on a free plan (P-251, `Core.startsFree`): the plan is picked as evsys picks it at session start (billing `choosePaymentPlan`) - the user's own active plan while its `start_time`/`end_time` window is open, else the default - and is free when `price_per_kwh` and `price_per_hour` are both 0. Unpaid sessions are settled first on every plan. Keep `PaymentPlan.IsCurrentTimeRange` in step with evsys.
+- WS `StartTransaction` needs a usable card unless the session would be billed on a free plan (P-251, `Core.startsFree`): the plan is picked as evsys picks it at session start (billing `choosePaymentPlan`) - the user's own active plan while its `start_time`/`end_time` window is open, else the default - and is free when `price_per_kwh` and `price_per_hour` are both 0. Unpaid sessions are settled first on every plan. Keep `PaymentPlan.IsCurrentTimeRange` in step with evsys; see "Rule: payment plan and price".
 - `charge-point-event` (on by default for every connection, signed in or not): RFID tags in `info` masked for everyone else (`internal/api/websocket/rfid_mask.go`). The masking knows the evsys log formats one by one; when evsys adds a log text with an id tag, add its format there.
 
 **Structured Logging**: Uses `log/slog`. Environment determines output format:
