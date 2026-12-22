@@ -53,6 +53,11 @@ gok:
   url: "http://localhost:8080"
   token: ""
   timeout: 5
+nomadus:
+  enabled: false
+  url: "http://localhost:8090"
+  token: ""
+  timeout: 3
 mcp:
   enabled: false
   public_url: "http://localhost:5500"

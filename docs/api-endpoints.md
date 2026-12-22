@@ -10,6 +10,7 @@ Detailed documentation for all REST API endpoints.
 
 - [Public Endpoints](#public-endpoints)
   - [GET /config/{name}](#get-apiv1configname)
+  - [GET /roaming/tariffs](#get-apiv1roamingtariffs)
   - [POST /users/authenticate](#post-apiv1usersauthenticate)
   - [POST /users/register](#post-apiv1usersregister)
 - [Users](#users)
@@ -87,6 +88,44 @@ Returns configuration data as JSON object. Structure varies based on configurati
   "timestamp": "2024-01-15T10:30:00Z"
 }
 ```
+
+---
+
+### GET /api/v1/roaming/tariffs
+
+Prices charged to roaming partners, read from Nomadus. Shown on the public page
+`/roaming-tariff` of evsys-front, which partner contracts refer to.
+
+**Response:**
+
+```json
+[
+  {
+    "id": "1",
+    "currency": "EUR",
+    "price_per_kwh": 0.405,
+    "last_updated": "2026-12-14T22:07:21Z"
+  }
+]
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| id | string | Tariff id in Nomadus |
+| currency | string | ISO 4217 code |
+| price_per_kwh | number | Price in units of `currency` (not cents), **without VAT**; always above 0 |
+| last_updated | string, null | When the tariff changed, RFC 3339 UTC; null if Nomadus holds no date |
+
+The list is never empty. An answer of Nomadus is reused for 5 minutes. When
+Nomadus fails, the last good answer is served, however old; an empty list or a
+zero price from Nomadus counts as a failure.
+
+**Error Responses** (no price is given; the body does not name the cause):
+
+| Status | When |
+|--------|------|
+| 502 | Nomadus failed and there is no earlier answer since the start |
+| 503 | Reading Nomadus is switched off (`nomadus.enabled`) or its url or token is missing |
 
 ---
 

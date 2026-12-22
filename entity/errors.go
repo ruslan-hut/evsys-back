@@ -20,3 +20,12 @@ var ErrEnergyQuery = errors.New("invalid energy request")
 // ErrEnergyNotConfigured is returned when this service has no gok-cs
 // connection configured.
 var ErrEnergyNotConfigured = errors.New("battery and PV data are not configured")
+
+// ErrRoamingUnavailable wraps every failure to get the roaming tariffs from
+// Nomadus, an empty list and a zero price included: a wrong price is never
+// shown.
+var ErrRoamingUnavailable = errors.New("roaming tariffs unavailable")
+
+// ErrRoamingNotConfigured is returned when this service has no Nomadus
+// connection configured.
+var ErrRoamingNotConfigured = errors.New("roaming tariffs are not configured")

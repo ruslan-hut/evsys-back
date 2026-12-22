@@ -13,6 +13,7 @@ import (
 	oauthapi "evsys-back/internal/api/handlers/oauth"
 	"evsys-back/internal/api/handlers/payments"
 	"evsys-back/internal/api/handlers/report"
+	"evsys-back/internal/api/handlers/roaming"
 	"evsys-back/internal/api/handlers/transactions"
 	"evsys-back/internal/api/handlers/users"
 	"evsys-back/internal/api/handlers/usertags"
@@ -67,6 +68,7 @@ type Core interface {
 	aireport.Handler
 	webhooks.Handler
 	energy.Handler
+	roaming.Handler
 	mcpserver.Core
 
 	websocket.Core
@@ -293,6 +295,7 @@ func (s *Server) routes(router chi.Router, log *slog.Logger, core Core, oauth OA
 			r.Post("/users/authenticate", users.Authenticate(log, core))
 			r.Post("/users/register", users.Register(log, core))
 			r.Post("/payment/notify", payments.Notify(log, core))
+			r.Get("/roaming/tariffs", roaming.Tariffs(log, core))
 
 			// OAuth authorization server for MCP clients
 			if oauth != nil {

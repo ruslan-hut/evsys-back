@@ -90,6 +90,7 @@ The API supports CORS with the following headers:
 | Endpoint | Description |
 |----------|-------------|
 | [GET /config/{name}](api-endpoints.md#get-apiv1configname) | Read configuration by name |
+| [GET /roaming/tariffs](api-endpoints.md#get-apiv1roamingtariffs) | Roaming tariffs, price without VAT |
 | [POST /users/authenticate](api-endpoints.md#post-apiv1usersauthenticate) | Authenticate user |
 | [POST /users/register](api-endpoints.md#post-apiv1usersregister) | Register new user |
 

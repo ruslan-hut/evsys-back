@@ -119,6 +119,7 @@ impl/                       Core implementations
 ├── mail/                   Scheduled report-mail service (daily/weekly/monthly)
 ├── aireport/               Weekly AI analysis: snapshot → OpenAI → email (docs/ai-report.md)
 ├── openai/                 OpenAI Responses API client
+├── nomadus/                Roaming tariffs from Nomadus
 ├── oauth/                  OAuth 2.1 authorization server guarding the MCP endpoint
 ├── reports/                Statistics generation
 ├── status-reader/          Transaction state management
@@ -307,6 +308,20 @@ local calendar, and adds the charging load of its locations. MCP tools
 (power users, 30 s timeout). gok-cs failing must surface as
 `entity.ErrEnergyUnavailable` (502), never as zeros. See
 [docs/mcp.md](docs/mcp.md#site-energy-gok-cs).
+
+## Roaming Tariffs (Nomadus)
+
+`GET /api/v1/roaming/tariffs`, no sign-in: id, currency, `price_per_kwh`
+without VAT, `last_updated`, for the public page `/roaming-tariff` of
+evsys-front that partner contracts refer to. Nomadus owns the tariffs;
+`impl/nomadus` reads its `GET /svc/v1/tariffs` (config block `nomadus`, secret
+`NOMADUS_SERVICE_TOKEN`, vars `NOMADUS_ENABLED`, `NOMADUS_URL`) and stores
+nothing. Answers are cached 5 minutes, one request at a time, 30 s rest after a
+failure. On failure the last good answer is served; without one 502, switched
+off 503. A zero price or an empty list is a failure, never an answer. The
+endpoint is public: add no internal data (app plans, error causes) to it. The
+price is the sum of the `ENERGY` components, as Nomadus bills it; keep the two
+in step. See [docs/api-endpoints.md](docs/api-endpoints.md#get-apiv1roamingtariffs).
 
 ## Site Concurrency Report
 

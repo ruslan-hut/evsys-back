@@ -46,6 +46,11 @@ gok:
   url: ${GOK_URL}
   token: "${GOK_SERVICE_TOKEN}"
   timeout: 5
+nomadus:
+  enabled: ${NOMADUS_ENABLED}
+  url: "${NOMADUS_URL}"
+  token: "${NOMADUS_SERVICE_TOKEN}"
+  timeout: 3
 mcp:
   enabled: ${MCP_ENABLED}
   public_url: ${MCP_PUBLIC_URL}

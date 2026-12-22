@@ -90,6 +90,16 @@ type Config struct {
 		// Timeout bounds one request, in seconds.
 		Timeout int `yaml:"timeout" env-default:"5"`
 	} `yaml:"gok"`
+	// Nomadus gives the roaming tariffs of the public page /roaming-tariff
+	// (its service API, /svc/v1). The token lives here only.
+	Nomadus struct {
+		Enabled bool   `yaml:"enabled" env-default:"false"`
+		Url     string `yaml:"url" env-default:""`
+		Token   string `yaml:"token" env-default:""`
+		// Timeout bounds one request, in seconds; keep it under the 5 seconds
+		// of a REST request.
+		Timeout int `yaml:"timeout" env-default:"3"`
+	} `yaml:"nomadus"`
 	Mcp struct {
 		Enabled bool `yaml:"enabled" env-default:"false"`
 		// PublicUrl is the externally reachable origin of this backend, as MCP

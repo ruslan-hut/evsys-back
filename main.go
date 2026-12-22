@@ -13,6 +13,7 @@ import (
 	"evsys-back/impl/gok"
 	"evsys-back/impl/holded"
 	"evsys-back/impl/mail"
+	"evsys-back/impl/nomadus"
 	"evsys-back/impl/oauth"
 	"evsys-back/impl/openai"
 	"evsys-back/impl/redsys"
@@ -166,6 +167,20 @@ func main() {
 		} else {
 			log.With(slog.String("url", conf.Gok.Url), sl.Secret("token", conf.Gok.Token)).Info("site energy from gok-cs on")
 			coreHandler.SetGok(client)
+		}
+	}
+
+	if conf.Nomadus.Enabled {
+		client, err := nomadus.New(nomadus.Config{
+			Url:     conf.Nomadus.Url,
+			Token:   conf.Nomadus.Token,
+			Timeout: time.Duration(conf.Nomadus.Timeout) * time.Second,
+		}, log)
+		if err != nil {
+			log.Error("nomadus client, roaming tariffs off", sl.Err(err))
+		} else {
+			log.With(slog.String("url", conf.Nomadus.Url), sl.Secret("token", conf.Nomadus.Token)).Info("roaming tariffs from nomadus on")
+			coreHandler.SetNomadus(client)
 		}
 	}
 

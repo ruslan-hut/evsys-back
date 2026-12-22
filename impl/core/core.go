@@ -56,6 +56,7 @@ type Core struct {
 	paymentLocks         sync.Map
 	invoices             InvoiceClient
 	gok                  GokClient
+	nomadus              NomadusClient
 	invoiceSettings      InvoiceSettings
 	invoiceUnsaved       sync.Map // transaction id -> Holded invoice id, progress not saved
 	stopPaymentProcessor chan struct{}

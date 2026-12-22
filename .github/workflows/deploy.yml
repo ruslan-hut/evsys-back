@@ -51,6 +51,9 @@ jobs:
           sed -i 's|${GOK_ENABLED}|'"${GOK_ENABLED:-false}"'|g' back.yml
           sed -i 's|${GOK_URL}|'"$GOK_URL"'|g' back.yml
           sed -i 's|${GOK_SERVICE_TOKEN}|'"$GOK_SERVICE_TOKEN"'|g' back.yml
+          sed -i 's|${NOMADUS_ENABLED}|'"${NOMADUS_ENABLED:-false}"'|g' back.yml
+          sed -i 's|${NOMADUS_URL}|'"$NOMADUS_URL"'|g' back.yml
+          sed -i 's|${NOMADUS_SERVICE_TOKEN}|'"$NOMADUS_SERVICE_TOKEN"'|g' back.yml
 
         env:
           TIME_ZONE: ${{ vars.TIME_ZONE }}
@@ -89,6 +92,9 @@ jobs:
           GOK_ENABLED: ${{ vars.GOK_ENABLED }}
           GOK_URL: ${{ vars.GOK_URL }}
           GOK_SERVICE_TOKEN: ${{ secrets.GOK_SERVICE_TOKEN }}
+          NOMADUS_ENABLED: ${{ vars.NOMADUS_ENABLED }}
+          NOMADUS_URL: ${{ vars.NOMADUS_URL }}
+          NOMADUS_SERVICE_TOKEN: ${{ secrets.NOMADUS_SERVICE_TOKEN }}
 
       - name: Copy Configuration to Server
         uses: appleboy/scp-action@master
