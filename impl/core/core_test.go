@@ -269,34 +269,16 @@ func TestSetOrder(t *testing.T) {
 			},
 		},
 		{
-			name:  "update existing order",
+			name:  "a last order dated in the future does not lead to taken numbers",
 			user:  &entity.User{UserId: "user123", Username: "testuser"},
-			order: &entity.PaymentOrder{Order: 1300, Amount: 1500, IsCompleted: true},
+			order: &entity.PaymentOrder{Amount: 1000},
 			setup: func(db *database_mock.MockDB) {
-				db.SeedPaymentOrder(&entity.PaymentOrder{Order: 1300, Amount: 1000})
+				db.SeedPaymentOrder(&entity.PaymentOrder{Order: 1501, UserId: "other"})
+				db.SeedPaymentOrder(&entity.PaymentOrder{Order: 1502, UserId: "other"})
+				db.SetLastOrder(1500)
 			},
-			wantErr: false,
 			checkOrder: func(t *testing.T, order *entity.PaymentOrder) {
-				assert.Equal(t, 1300, order.Order)
-				assert.True(t, order.IsCompleted)
-			},
-		},
-		{
-			name:  "auto-close interrupted order for same transaction",
-			user:  &entity.User{UserId: "user123", Username: "testuser"},
-			order: &entity.PaymentOrder{TransactionId: 12345, Amount: 1000},
-			setup: func(db *database_mock.MockDB) {
-				// Existing unclosed order for the same transaction
-				db.SeedPaymentOrder(&entity.PaymentOrder{
-					Order:         1400,
-					TransactionId: 12345,
-					IsCompleted:   false,
-				})
-			},
-			wantErr: false,
-			checkOrder: func(t *testing.T, order *entity.PaymentOrder) {
-				// Should be assigned a new order number
-				assert.Equal(t, 1401, order.Order)
+				assert.Equal(t, 1503, order.Order)
 			},
 		},
 	}

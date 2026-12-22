@@ -933,7 +933,7 @@ paths:
     post:
       tags: [Payments]
       summary: Create payment order
-      description: Create or update a payment order
+      description: Create a payment order for enrolling a card. An order number returns the own open order unchanged; a transaction_id is refused.
       operationId: createPaymentOrder
       security:
         - bearerAuth: []

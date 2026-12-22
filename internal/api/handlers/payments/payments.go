@@ -179,6 +179,11 @@ func Order(logger *slog.Logger, handler Payments) http.HandlerFunc {
 				web.Fail(w, r, log, 400, "Failed to set order", err)
 				return
 			}
+			// echoed since the first version of the web flow
+			updated.Mode = order.Mode
+			updated.ReturnUrlOk = order.ReturnUrlOk
+			updated.ReturnUrlKo = order.ReturnUrlKo
+			updated.Language = order.Language
 			web.OK(w, r, log.With(slog.Int("order", updated.Order)), "payment order set (web)", &entity.WebOrderResponse{
 				PaymentOrder:       updated,
 				FormUrl:            form.FormUrl,

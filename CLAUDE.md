@@ -239,6 +239,16 @@ User-authenticated (require user token):
 - `POST /api/v1/payment/delete` — Delete a payment method
 - `POST /api/v1/payment/order` — Create a payment order
 
+`POST /payment/order` (P-285, `impl/core/payment_order.go`) only enrolls cards,
+which is all the clients use it for. Taken from the body: amount, currency,
+description and an `identifier` that must be the user's own card; everything
+else is the server's. A `transaction_id` is refused: the Redsys answer would
+count as payment of the session whatever the amount. An `order` number writes
+nothing - the own open order comes back as stored, any other gets one and the
+same refusal. New orders are inserted with `AddPaymentOrder`, which never
+replaces a stored one; `SavePaymentOrder` is an upsert by number, and
+`payTransaction` still numbers its orders with it.
+
 API-key-authenticated (service-to-service, `Authorization: Bearer {api_key}`):
 - `GET /api/v1/payment/pay/{transactionId}` — Initiate direct MIT payment
 - `GET /api/v1/payment/return/{transactionId}` — Full refund for transaction

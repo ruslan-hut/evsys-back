@@ -54,6 +54,7 @@ type Core struct {
 	currency             string
 	disablePayment       bool
 	paymentLocks         sync.Map
+	newOrder             sync.Mutex // numbering of orders made through SetOrder
 	invoices             InvoiceClient
 	gok                  GokClient
 	nomadus              NomadusClient
@@ -908,11 +909,14 @@ func (c *Core) CreateWebOrder(ctx context.Context, user *entity.User, order *ent
 		return nil, nil, fmt.Errorf("url_ok and url_ko are required")
 	}
 
-	// Delegate order creation (auto-numbering, interrupted-order cleanup,
-	// user binding, persistence) to the existing SetOrder logic.
 	stored, err := c.SetOrder(ctx, user, order)
 	if err != nil {
 		return nil, nil, err
+	}
+	// The user's own order of a session, opened by payTransaction: the form
+	// would let it be paid a second time by hand.
+	if stored.TransactionId != 0 {
+		return nil, nil, errOrderSession
 	}
 
 	form, err := c.redsys.BuildEntryForm(EntryFormRequest{
@@ -927,40 +931,6 @@ func (c *Core) CreateWebOrder(ctx context.Context, user *entity.User, order *ent
 		return stored, nil, fmt.Errorf("build entry form: %w", err)
 	}
 	return stored, form, nil
-}
-
-func (c *Core) SetOrder(ctx context.Context, user *entity.User, order *entity.PaymentOrder) (*entity.PaymentOrder, error) {
-	if user == nil {
-		return nil, fmt.Errorf("user is nil")
-	}
-	if order == nil {
-		return nil, fmt.Errorf("order is nil")
-	}
-	if order.Order == 0 {
-
-		// if payment process was interrupted, find unclosed order and close it
-		if order.TransactionId > 0 {
-			continueOrder, _ := c.repo.GetPaymentOrderByTransaction(ctx, order.TransactionId)
-			if continueOrder != nil {
-				continueOrder.IsCompleted = true
-				continueOrder.Result = "closed without response"
-				continueOrder.TimeClosed = time.Now()
-				_ = c.repo.SavePaymentOrder(ctx, continueOrder)
-			}
-		}
-
-		order.Order = c.nextOrderNumber(ctx)
-		order.TimeOpened = time.Now()
-	}
-
-	order.UserId = user.UserId
-	order.UserName = user.Username
-
-	err := c.repo.SavePaymentOrder(ctx, order)
-	if err != nil {
-		return nil, err
-	}
-	return order, nil
 }
 
 // WsRequest handler for requests made via websocket; user is who signed in
@@ -2577,15 +2547,7 @@ func (c *Core) pickFreshPaymentMethod(ctx context.Context, userId, skipIdentifie
 // hasPaymentMethod reports whether the user already has the card on file.
 func (c *Core) hasPaymentMethod(ctx context.Context, userId, identifier string) bool {
 	methods, err := c.repo.GetPaymentMethods(ctx, userId)
-	if err != nil {
-		return false
-	}
-	for _, pm := range methods {
-		if pm != nil && pm.Identifier == identifier {
-			return true
-		}
-	}
-	return false
+	return err == nil && hasCard(methods, identifier)
 }
 
 // pickKnownPaymentMethod returns the user's card most likely to work when none

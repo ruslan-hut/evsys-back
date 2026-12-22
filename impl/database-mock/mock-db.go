@@ -146,6 +146,15 @@ func (db *MockDB) SeedPaymentOrder(order *entity.PaymentOrder) {
 	}
 }
 
+// SetLastOrder makes GetLastOrder answer with an order that is not the last
+// one, as MongoDB does when time_opened of an order is wrong.
+func (db *MockDB) SetLastOrder(number int) {
+	db.mux.Lock()
+	defer db.mux.Unlock()
+	db.paymentOrders[number] = &entity.PaymentOrder{Order: number, IsCompleted: true}
+	db.lastOrderId = number
+}
+
 // --- User Methods ---
 
 func (db *MockDB) GetUser(_ context.Context, username string) (*entity.User, error) {
@@ -802,14 +811,30 @@ func (db *MockDB) GetLastOrder(_ context.Context) (*entity.PaymentOrder, error) 
 func (db *MockDB) SavePaymentOrder(_ context.Context, order *entity.PaymentOrder) error {
 	db.mux.Lock()
 	defer db.mux.Unlock()
-	db.paymentOrders[order.Order] = order
+	db.storeOrder(order)
+	return nil
+}
+
+func (db *MockDB) AddPaymentOrder(_ context.Context, order *entity.PaymentOrder) (bool, error) {
+	db.mux.Lock()
+	defer db.mux.Unlock()
+	if _, taken := db.paymentOrders[order.Order]; taken {
+		return false, nil
+	}
+	db.storeOrder(order)
+	return true, nil
+}
+
+// storeOrder keeps a copy, as MongoDB does; the caller holds the lock.
+func (db *MockDB) storeOrder(order *entity.PaymentOrder) {
+	stored := *order
+	db.paymentOrders[order.Order] = &stored
 	if order.TransactionId > 0 {
-		db.ordersByTx[order.TransactionId] = order
+		db.ordersByTx[order.TransactionId] = &stored
 	}
 	if order.Order > db.lastOrderId {
 		db.lastOrderId = order.Order
 	}
-	return nil
 }
 
 func (db *MockDB) GetPaymentOrder(_ context.Context, id int) (*entity.PaymentOrder, error) {
@@ -819,7 +844,8 @@ func (db *MockDB) GetPaymentOrder(_ context.Context, id int) (*entity.PaymentOrd
 	if !ok {
 		return nil, nil
 	}
-	return order, nil
+	found := *order
+	return &found, nil
 }
 
 func (db *MockDB) GetPaymentOrderByTransaction(_ context.Context, transactionId int) (*entity.PaymentOrder, error) {
@@ -830,7 +856,8 @@ func (db *MockDB) GetPaymentOrderByTransaction(_ context.Context, transactionId 
 	if !ok || order.IsCompleted {
 		return nil, nil
 	}
-	return order, nil
+	found := *order
+	return &found, nil
 }
 
 func (db *MockDB) SavePaymentResult(_ context.Context, paymentParameters *entity.PaymentParameters) error {

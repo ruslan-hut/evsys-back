@@ -1219,17 +1219,16 @@ Returns the deleted [PaymentMethod](#paymentmethod-object) object.
 
 ### POST /api/v1/payment/order
 
-Create a payment order for a transaction.
+Create a payment order for enrolling a card. Sessions are charged by the
+server, not through this endpoint.
 
 **Request Body:**
 
 ```json
 {
-  "transaction_id": 12345,
-  "amount": 525,
-  "currency": "USD",
-  "description": "Charging session payment",
-  "identifier": "pm_123abc"
+  "amount": 0,
+  "currency": "978",
+  "description": "Card registration"
 }
 ```
 
@@ -1237,31 +1236,45 @@ Create a payment order for a transaction.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| transaction_id | integer | No | Associated transaction ID (0 for card tokenization) |
-| amount | integer | No | Payment amount in cents (0 allowed for tokenization) |
-| currency | string | Yes | 3-letter currency code (e.g., "978" for EUR) |
+| amount | integer | No | Amount in cents, 0 allowed; refunded after the card is saved |
+| currency | string | Yes | 3-character currency code (e.g., "978" for EUR) |
 | description | string | No | Payment description |
-| identifier | string | No | Payment method identifier (empty for tokenization) |
+| identifier | string | No | A card of the signed-in user; empty for a new card |
+| order | integer | No | 0 or absent for a new order. A number returns the user's own open order as stored and changes nothing |
+| transaction_id | integer | No | 0 or absent; anything else is refused |
+| mode | string | No | `web` adds the signed Redsys form to the answer; needs `return_url_ok` and `return_url_ko`, `language` is optional |
+
+Other fields of the order (owner, state, times, refund) are set by the server;
+sent values are ignored.
 
 **Success Response:**
 
 ```json
 {
-  "transaction_id": 12345,
+  "transaction_id": 0,
   "order": 1001,
   "user_id": "uid123",
   "user_name": "user@example.com",
-  "amount": 525,
-  "currency": "USD",
-  "description": "Charging session payment",
-  "identifier": "pm_123abc",
+  "amount": 0,
+  "currency": "978",
+  "description": "Card registration",
+  "identifier": "",
   "is_completed": false,
   "result": "",
-  "date": "2024-01-15",
+  "date": "",
   "time_opened": "2024-01-15T10:30:00Z",
-  "time_closed": "0001-01-01T00:00:00Z"
+  "time_closed": "0001-01-01T00:00:00Z",
+  "refund_amount": 0,
+  "refund_time": "0001-01-01T00:00:00Z"
 }
 ```
+
+With `mode: "web"` also `form_url`, `Ds_SignatureVersion`,
+`Ds_MerchantParameters` and `Ds_Signature`.
+
+**Error Response (400):** invalid body, a `transaction_id`, a card that is not
+the user's, or `order is not available` - one text for an order that is someone
+else's, closed or missing.
 
 ---
 

@@ -48,6 +48,8 @@ type Repository interface {
 	GetInvoiceJob(ctx context.Context, transactionId int) (*entity.InvoiceJob, error)
 	GetLastOrder(ctx context.Context) (*entity.PaymentOrder, error)
 	SavePaymentOrder(ctx context.Context, order *entity.PaymentOrder) error
+	// AddPaymentOrder stores a new order; false if its number is taken.
+	AddPaymentOrder(ctx context.Context, order *entity.PaymentOrder) (bool, error)
 	GetPaymentOrderByTransaction(ctx context.Context, transactionId int) (*entity.PaymentOrder, error)
 
 	// Direct payment methods

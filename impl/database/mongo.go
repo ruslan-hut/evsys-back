@@ -1388,6 +1388,18 @@ func (m *MongoDB) RenewPaymentMethod(ctx context.Context, paymentMethod *entity.
 	return nil
 }
 
+// AddPaymentOrder stores a new order and never touches an existing one: it
+// returns false if an order with this number is already there.
+func (m *MongoDB) AddPaymentOrder(ctx context.Context, order *entity.PaymentOrder) (bool, error) {
+	filter := bson.D{{Key: "order", Value: order.Order}}
+	insert := bson.M{"$setOnInsert": order}
+	result, err := m.col(collectionPaymentOrders).UpdateOne(ctx, filter, insert, options.Update().SetUpsert(true))
+	if err != nil {
+		return false, err
+	}
+	return result.UpsertedCount == 1, nil
+}
+
 // SavePaymentOrder insert or update order
 func (m *MongoDB) SavePaymentOrder(ctx context.Context, order *entity.PaymentOrder) error {
 	filter := bson.D{{Key: "order", Value: order.Order}}
