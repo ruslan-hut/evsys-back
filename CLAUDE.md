@@ -275,6 +275,20 @@ core), P-283; the access level is checked on top. The body's `charge_point_id`
 must equal the id in the path, else 400. `GET /point/{id}`, `/chp` and
 `/locations` stay open to every signed-in user: the apps read them.
 
+## User Accounts: Who Sets Role and Level
+
+P-284; rules in `impl/authenticator/user_access.go`, checked under the
+authenticator's lock before anything is written. A refusal wraps
+`entity.ErrAccessDenied` and is answered 403.
+- `POST /users/register` (no token, invite code) reads only
+  `entity.UserRegistration`: username, password, name, email, invite code in
+  `token`. Role, access level, plan and group are the server's; sent ones are
+  ignored without an error. Never decode that body into `entity.User`.
+- Create, update, delete: an admin - anyone. An operator - regular users only
+  (role empty or `user`), access level not above their own before and after; on
+  their own account everything but role and access level.
+- No answer carries the password hash.
+
 ## Station Password
 
 Admin only (`RequireAdmin`, and `requireAdmin` in core), P-282. The password a

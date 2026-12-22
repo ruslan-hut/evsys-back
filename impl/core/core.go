@@ -498,7 +498,7 @@ func (c *Core) AddUser(ctx context.Context, user *entity.User) (*entity.User, er
 	if err != nil {
 		return nil, err
 	}
-	return user, nil
+	return clearPassword(user), nil
 }
 
 func (c *Core) GetUser(ctx context.Context, author *entity.User, username string) (*entity.UserInfo, error) {
@@ -519,7 +519,7 @@ func (c *Core) CreateUser(ctx context.Context, author *entity.User, user *entity
 	if err := c.requirePowerUser(author); err != nil {
 		return nil, err
 	}
-	err := c.auth.CreateUser(ctx, user)
+	err := c.auth.CreateUser(ctx, author, user)
 	if err != nil {
 		return nil, err
 	}
@@ -530,7 +530,7 @@ func (c *Core) UpdateUser(ctx context.Context, author *entity.User, username str
 	if err := c.requirePowerUser(author); err != nil {
 		return nil, err
 	}
-	updated, err := c.auth.UpdateUser(ctx, username, updates)
+	updated, err := c.auth.UpdateUser(ctx, author, username, updates)
 	if err != nil {
 		return nil, err
 	}
@@ -541,7 +541,7 @@ func (c *Core) DeleteUser(ctx context.Context, author *entity.User, username str
 	if err := c.requirePowerUser(author); err != nil {
 		return err
 	}
-	return c.auth.DeleteUser(ctx, username)
+	return c.auth.DeleteUser(ctx, author, username)
 }
 
 func (c *Core) UserTag(ctx context.Context, user *entity.User) (string, error) {

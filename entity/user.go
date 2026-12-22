@@ -50,13 +50,40 @@ func (u *User) Bind(_ *http.Request) error {
 	return validate.Struct(u)
 }
 
+// UserRegistration is what a person may send about themselves when signing up
+// without a token. Role, access level, plan and group are the server's to set:
+// they are not here, so old clients sending them are neither obeyed nor
+// refused (P-284).
+type UserRegistration struct {
+	Username string `json:"username" validate:"omitempty"`
+	Password string `json:"password" validate:"required"`
+	Name     string `json:"name" validate:"omitempty"`
+	Email    string `json:"email" validate:"omitempty,email_rfc"`
+	Token    string `json:"token" validate:"omitempty"` // invite code
+}
+
+func (u *UserRegistration) Bind(_ *http.Request) error {
+	return validate.Struct(u)
+}
+
+// User returns a user carrying only the registration fields.
+func (u *UserRegistration) User() *User {
+	return &User{
+		Username: u.Username,
+		Password: u.Password,
+		Name:     u.Name,
+		Email:    u.Email,
+		Token:    u.Token,
+	}
+}
+
 // UserUpdate is used for update requests where password is optional
 type UserUpdate struct {
 	Name        string `json:"name" validate:"omitempty"`
 	Email       string `json:"email" validate:"omitempty,email_rfc"`
 	Password    string `json:"password" validate:"omitempty,min=6"`
 	Role        string `json:"role" validate:"omitempty,user_role"`
-	AccessLevel int    `json:"access_level" validate:"omitempty,min=0,max=10"`
+	AccessLevel *int   `json:"access_level" validate:"omitempty,min=0,max=10"`
 	PaymentPlan string `json:"payment_plan" validate:"omitempty"`
 
 	WarningEmailsEnabled bool   `json:"warning_emails_enabled" validate:"omitempty"`

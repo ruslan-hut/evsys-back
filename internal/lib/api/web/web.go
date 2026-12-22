@@ -30,7 +30,7 @@ func Log(ctx context.Context, logger *slog.Logger, module string, fields ...any)
 
 // Fail logs err and writes a JSON error response with application code 2001.
 // When status <= 0 it is derived from the error: 404 for entity.ErrNotFound,
-// otherwise 400.
+// 403 for entity.ErrAccessDenied, otherwise 400.
 func Fail(w http.ResponseWriter, r *http.Request, log *slog.Logger, status int, msg string, err error) {
 	FailCode(w, r, log, status, 2001, msg, err)
 }
@@ -41,6 +41,8 @@ func FailCode(w http.ResponseWriter, r *http.Request, log *slog.Logger, status, 
 		status = http.StatusBadRequest
 		if errors.Is(err, entity.ErrNotFound) {
 			status = http.StatusNotFound
+		} else if errors.Is(err, entity.ErrAccessDenied) {
+			status = http.StatusForbidden
 		}
 	}
 	if err != nil {

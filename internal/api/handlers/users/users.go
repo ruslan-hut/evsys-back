@@ -55,14 +55,14 @@ func Register(logger *slog.Logger, handler Users) http.HandlerFunc {
 		ctx := r.Context()
 		log := web.Log(ctx, logger, "handlers.users")
 
-		var user entity.User
-		if err := render.Bind(r, &user); err != nil {
+		var request entity.UserRegistration
+		if err := render.Bind(r, &request); err != nil {
 			web.Fail(w, r, log, 400, "Failed to decode user data", err)
 			return
 		}
-		log = log.With(slog.String("username", user.Username))
+		log = log.With(slog.String("username", request.Username))
 
-		data, err := handler.AddUser(ctx, &user)
+		data, err := handler.AddUser(ctx, request.User())
 		if err != nil {
 			web.Fail(w, r, log, 500, "Failed to save user", err)
 			return
@@ -130,7 +130,7 @@ func Create(logger *slog.Logger, handler Users) http.HandlerFunc {
 
 		data, err := handler.CreateUser(ctx, author, &user)
 		if err != nil {
-			web.Fail(w, r, log, 400, "Failed to create user", err)
+			web.Fail(w, r, log, 0, "Failed to create user", err)
 			return
 		}
 		web.Created(w, r, log, "user created", data)

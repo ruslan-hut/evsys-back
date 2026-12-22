@@ -155,7 +155,8 @@ func (db *MockDB) GetUser(_ context.Context, username string) (*entity.User, err
 	if !ok {
 		return nil, fmt.Errorf("user %w", entity.ErrNotFound)
 	}
-	return user, nil
+	found := *user
+	return &found, nil
 }
 
 func (db *MockDB) GetUserPaymentPlan(_ context.Context, username string) (*entity.PaymentPlan, error) {
@@ -212,12 +213,14 @@ func (db *MockDB) GetUserInfo(_ context.Context, level int, userId string) (*ent
 func (db *MockDB) AddUser(_ context.Context, user *entity.User) error {
 	db.mux.Lock()
 	defer db.mux.Unlock()
-	db.users[user.Username] = user
+	// a copy, as in MongoDB: the caller clears the password in its own object
+	stored := *user
+	db.users[user.Username] = &stored
 	if user.UserId != "" {
-		db.usersById[user.UserId] = user
+		db.usersById[user.UserId] = &stored
 	}
 	if user.Token != "" {
-		db.tokens[user.Token] = user
+		db.tokens[user.Token] = &stored
 	}
 	return nil
 }
@@ -297,7 +300,8 @@ func (db *MockDB) CheckToken(_ context.Context, token string) (*entity.User, err
 	if !ok {
 		return nil, nil
 	}
-	return user, nil
+	found := *user
+	return &found, nil
 }
 
 // --- User Tags ---

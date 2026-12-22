@@ -215,6 +215,7 @@ Register a new user account.
 {
   "username": "user@example.com",
   "password": "password123",
+  "token": "INVITE",
   "name": "John Doe",
   "email": "user@example.com"
 }
@@ -224,14 +225,19 @@ Register a new user account.
 
 | Field | Type | Required | Validation | Description |
 |-------|------|----------|------------|-------------|
-| username | string | No | - | Username |
+| username | string | Yes | Unique | Username |
 | password | string | Yes | Required | Password |
+| token | string | Yes | Valid invite code | Invite code |
 | name | string | No | - | Display name |
-| email | string | No | - | Email address |
+| email | string | No | Valid email format | Email address |
+
+Any other field (`role`, `access_level`, `payment_plan`, `group`, ...) is
+ignored without an error: the server always creates a regular user with access
+level 0, the default plan and the default group.
 
 **Success Response:**
 
-Returns the created [User](#user-object) object with generated `token` and `user_id`.
+Returns the created [User](#user-object) object with generated `user_id`; `password` is empty.
 
 **Error Response (400):**
 
@@ -363,7 +369,8 @@ Returns an array of [User](#user-object) objects.
 
 ### POST /api/v1/users/create
 
-Create a new user account (admin/operator only).
+Create a new user account (admin/operator only). An operator creates regular
+users only, with an access level not above their own; anything else is 403.
 
 **Request Body:**
 
@@ -411,13 +418,19 @@ Create a new user account (admin/operator only).
 | Status | Description |
 |--------|-------------|
 | 400 | Invalid input data or username already exists |
-| 403 | Insufficient permissions (not admin/operator) |
+| 403 | Not admin/operator, or an operator outside the rules above |
 
 ---
 
 ### PUT /api/v1/users/update/{username}
 
 Update an existing user's information (admin/operator only).
+
+An operator updates regular users only, whose access level is and stays not
+above the operator's own, and cannot assign the `admin` or `operator` role. On
+their own account an operator may change everything but the role and the access
+level; an empty `role` or an absent `access_level` leaves them as they are.
+Anything else is 403 and changes nothing.
 
 **Path Parameters:**
 
@@ -427,7 +440,9 @@ Update an existing user's information (admin/operator only).
 
 **Request Body:**
 
-All fields are optional. Only provided fields will be updated.
+All fields are optional. An absent `role` or `access_level` is written as empty
+and 0, and an absent `warning_emails_enabled` or `warning_email` as off and
+empty; other absent fields are left alone.
 
 ```json
 {
@@ -474,14 +489,15 @@ All fields are optional. Only provided fields will be updated.
 | Status | Description |
 |--------|-------------|
 | 400 | Invalid input data |
-| 403 | Insufficient permissions (not admin/operator) |
+| 403 | Not admin/operator, or an operator outside the rules above |
 | 404 | User not found |
 
 ---
 
 ### DELETE /api/v1/users/delete/{username}
 
-Delete a user account (admin/operator only).
+Delete a user account (admin/operator only). An operator deletes regular users
+only, with an access level not above their own; anything else is 403.
 
 **Path Parameters:**
 
@@ -502,7 +518,7 @@ Delete a user account (admin/operator only).
 
 | Status | Description |
 |--------|-------------|
-| 403 | Insufficient permissions (not admin/operator) |
+| 403 | Not admin/operator, or an operator outside the rules above |
 | 404 | User not found |
 
 ---

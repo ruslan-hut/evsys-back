@@ -65,14 +65,16 @@ paths:
     post:
       tags: [Authentication]
       summary: Register new user
-      description: Register a new user account
+      description: >-
+        Register a new regular user by invite code. Role, access level, plan
+        and group are set by the server; sent values are ignored.
       operationId: registerUser
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/UserCreate'
+              $ref: '#/components/schemas/UserRegistration'
       responses:
         '200':
           description: User registered successfully
@@ -138,7 +140,7 @@ paths:
     post:
       tags: [Users]
       summary: Create user
-      description: Create a new user (power users only)
+      description: Create a new user (power users only; operators - regular users only, access level not above their own)
       operationId: createUser
       security:
         - bearerAuth: []
@@ -166,7 +168,7 @@ paths:
     put:
       tags: [Users]
       summary: Update user
-      description: Update an existing user (power users only)
+      description: Update an existing user (power users only; operators - regular users and their own account without role and access level)
       operationId: updateUser
       security:
         - bearerAuth: []
@@ -203,7 +205,7 @@ paths:
     delete:
       tags: [Users]
       summary: Delete user
-      description: Delete a user (power users only)
+      description: Delete a user (power users only; operators - regular users only)
       operationId: deleteUser
       security:
         - bearerAuth: []
@@ -2038,6 +2040,26 @@ components:
         last_seen:
           type: string
           format: date-time
+
+    UserRegistration:
+      type: object
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+        token:
+          type: string
+          description: Invite code
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+      required:
+        - username
+        - password
+        - token
 
     UserCreate:
       type: object

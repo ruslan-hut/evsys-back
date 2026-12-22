@@ -8,6 +8,10 @@ import "errors"
 // message strings.
 var ErrNotFound = errors.New("not found")
 
+// ErrAccessDenied is a refusal by the rights of the signed-in user. Wrap it so
+// the HTTP layer answers 403.
+var ErrAccessDenied = errors.New("access denied")
+
 // ErrEnergyUnavailable wraps every failure to read gok-cs - no answer, a
 // timeout, a server error, a refused token - so that a site whose battery
 // data cannot be read shows an error, never zeros.

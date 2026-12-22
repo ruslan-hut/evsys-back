@@ -216,7 +216,9 @@ func (a *Authenticator) AuthenticateUser(ctx context.Context, username, password
 	return user, nil
 }
 
-// RegisterUser registers a new user in the system with validation checks and default assignments.
+// RegisterUser registers a new user by invite code. Only the username,
+// password, name, email and invite code are taken from the given user; the
+// rest is set here, whatever the caller sent.
 func (a *Authenticator) RegisterUser(ctx context.Context, user *entity.User) error {
 	if user.Password == "" {
 		return fmt.Errorf("empty password")
@@ -240,25 +242,22 @@ func (a *Authenticator) RegisterUser(ctx context.Context, user *entity.User) err
 		return fmt.Errorf("invalid invite code")
 	}
 	// get password hash to store in user's data
-	user.Password = a.generatePasswordHash(user.Password)
-	if user.Password == "" {
+	passwordHash := a.generatePasswordHash(user.Password)
+	if passwordHash == "" {
 		return fmt.Errorf("empty password hash")
 	}
-	// assign default payment plan
-	if user.PaymentPlan == "" {
-		user.PaymentPlan = defaultPaymentPlan
+	*user = entity.User{
+		Username:       user.Username,
+		Password:       passwordHash,
+		Name:           user.Name,
+		Email:          user.Email,
+		Token:          user.Token,
+		Role:           defaultUserRole,
+		PaymentPlan:    defaultPaymentPlan,
+		Group:          defaultUserGroupId,
+		UserId:         a.getUserId(ctx),
+		DateRegistered: time.Now(),
 	}
-	// assign default user role
-	if user.Role == "" {
-		user.Role = defaultUserRole
-	}
-	// assign default user group
-	if user.Group == "" {
-		user.Group = defaultUserGroupId
-	}
-	// generate unique user id
-	user.UserId = a.getUserId(ctx)
-	user.DateRegistered = time.Now()
 	// store new user in repository
 	err := a.database.AddUser(ctx, user)
 	if err != nil {
@@ -320,8 +319,12 @@ func (a *Authenticator) HasAccess(user *entity.User, subSystem string) error {
 	return fmt.Errorf("access to %s denied", subSystem)
 }
 
-// CreateUser creates a new user (admin operation, no invite code required)
-func (a *Authenticator) CreateUser(ctx context.Context, user *entity.User) error {
+// CreateUser creates a new user on behalf of an admin or operator, no invite
+// code required. See checkManage for what an operator may create.
+func (a *Authenticator) CreateUser(ctx context.Context, author, user *entity.User) error {
+	if err := checkManage(author, user); err != nil {
+		return err
+	}
 	if user.Password == "" {
 		return fmt.Errorf("password is required")
 	}
@@ -373,15 +376,17 @@ func (a *Authenticator) CreateUser(ctx context.Context, user *entity.User) error
 	}
 
 	a.logger.With(
+		slog.String("author", author.Username),
 		slog.String("username", user.Username),
 		sl.Secret("user_id", user.UserId),
-	).Info("user created by admin")
+	).Info("user created")
 
 	return nil
 }
 
-// UpdateUser updates an existing user's information
-func (a *Authenticator) UpdateUser(ctx context.Context, username string, updates *entity.UserUpdate) (*entity.User, error) {
+// UpdateUser updates an existing user's information. See checkUpdate for what
+// an operator may change.
+func (a *Authenticator) UpdateUser(ctx context.Context, author *entity.User, username string, updates *entity.UserUpdate) (*entity.User, error) {
 	a.mux.Lock()
 	defer a.mux.Unlock()
 
@@ -389,6 +394,11 @@ func (a *Authenticator) UpdateUser(ctx context.Context, username string, updates
 	user, err := a.database.GetUser(ctx, username)
 	if err != nil || user == nil {
 		return nil, fmt.Errorf("user not found")
+	}
+
+	role, level, err := checkUpdate(author, user, updates)
+	if err != nil {
+		return nil, err
 	}
 
 	// apply updates (only non-empty fields)
@@ -404,11 +414,8 @@ func (a *Authenticator) UpdateUser(ctx context.Context, username string, updates
 			return nil, fmt.Errorf("failed to hash password")
 		}
 	}
-	// allow setting role to empty (regular user) or any other value
-	user.Role = updates.Role
-	if updates.AccessLevel >= 0 && updates.AccessLevel <= 10 {
-		user.AccessLevel = updates.AccessLevel
-	}
+	user.Role = role
+	user.AccessLevel = level
 	if updates.PaymentPlan != "" {
 		user.PaymentPlan = updates.PaymentPlan
 	}
@@ -423,14 +430,16 @@ func (a *Authenticator) UpdateUser(ctx context.Context, username string, updates
 	}
 
 	a.logger.With(
+		slog.String("author", author.Username),
 		slog.String("username", user.Username),
 	).Info("user updated")
 
 	return user, nil
 }
 
-// DeleteUser deletes a user from the system
-func (a *Authenticator) DeleteUser(ctx context.Context, username string) error {
+// DeleteUser deletes a user from the system. See checkManage for whom an
+// operator may delete.
+func (a *Authenticator) DeleteUser(ctx context.Context, author *entity.User, username string) error {
 	a.mux.Lock()
 	defer a.mux.Unlock()
 
@@ -439,6 +448,9 @@ func (a *Authenticator) DeleteUser(ctx context.Context, username string) error {
 	if err != nil || user == nil {
 		return fmt.Errorf("user not found")
 	}
+	if err = checkManage(author, user); err != nil {
+		return err
+	}
 
 	err = a.database.DeleteUser(ctx, username)
 	if err != nil {
@@ -446,6 +458,7 @@ func (a *Authenticator) DeleteUser(ctx context.Context, username string) error {
 	}
 
 	a.logger.With(
+		slog.String("author", author.Username),
 		slog.String("username", username),
 	).Info("user deleted")
 
