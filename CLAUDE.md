@@ -268,6 +268,25 @@ Steps, each saved before the next: contact (id kept on the profile) -> create in
 - `GET  /api/v1/invoice/jobs` — `failed` and `needs_check` jobs; `?all=true` every job, newest first, at most 500
 - `POST /api/v1/invoice/jobs/{transactionId}/resolve` — `{action, holded_invoice_id?}`, only for a `failed` or `needs_check` job: `retry` (back to `pending` from the stored step, attempts reset), `done` (finished by hand in Holded), `skip` (no invoice). `holded_invoice_id` is the document the operator found in Holded: a job without an id then continues from approval instead of creating a second invoice; a different id than the stored one is refused. Retrying a `needs_check` job without it creates the invoice again - check the account first. A job whose progress is held in memory (failed save) is refused until a restart. Every decision goes to the payment log (category `invoice`) with the operator's name; `last_error` keeps the decision and the previous error. Document settings (`holded.tax`, `number_line_id`, `treasury_id`, `description`) are empty until the accountant decides; the price goes to Holded as the amount charged, so with a tax code set compare the first invoice's total to the payment to the cent. Not done yet: sending the document, updating a changed contact, refunds (credit note), transaction field with the invoice number, a Telegram alert (evsys-back has no Telegram).
 
+## Station Password
+
+Admin only (`RequireAdmin`, and `requireAdmin` in core), P-282. The password a
+charge point connects with (OCPP over HTTP Basic auth); evsys checks it.
+- `GET /api/v1/point/{id}/password` — `{charge_point_id, is_set, updated_at?}`
+- `PUT /api/v1/point/{id}/password` — `{password}`, same answer; 400 against the rules, 404 unknown station (exact id)
+
+Contract with evsys (its `entity/charge_point_credentials.go`, `stationauth`):
+collection `charge_point_credentials`, one document per station with
+`charge_point_id`, `password_hash` (lower-case hex SHA-256, no salt) and
+`updated_at`. evsys rereads it every minute and owns the unique index
+(migration 006); do not create it here. Rules: 16-20 latin letters and digits,
+at least one letter outside a-f; the same as evsys `ValidatePassword` except for
+the upper bound, which only this service has.
+
+The password, its hash and the request body never go to a response, an error or
+a log: errors are written to `back_log` and sent to the client. Keep them out of
+`ChargePoint` and the `/point/{id}` and `/chp` answers.
+
 ## Mail Subscription API Endpoints
 
 Admin/operator only (`RequirePowerUser`):

@@ -514,6 +514,76 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /point/{id}/password:
+    get:
+      tags: [Locations]
+      summary: Station password status
+      description: Whether the charge point has a password for its OCPP connection (admin only)
+      operationId: getStationPasswordStatus
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Charge point ID
+      responses: &stationPasswordResponses
+        '200':
+          description: Password status; the password and its hash are never returned
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [charge_point_id, is_set]
+                properties:
+                  charge_point_id:
+                    type: string
+                  is_set:
+                    type: boolean
+                  updated_at:
+                    type: string
+                    format: date-time
+                    description: Absent when no password is set
+        '400':
+          description: Password against the rules or invalid body (PUT only)
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not an admin
+        '404':
+          description: Unknown charge point
+    put:
+      tags: [Locations]
+      summary: Set station password
+      description: Set or replace the password of the charge point (admin only)
+      operationId: setStationPassword
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Charge point ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password:
+                  type: string
+                  format: password
+                  minLength: 16
+                  maxLength: 20
+                  pattern: '^[0-9A-Za-z]*[G-Zg-z][0-9A-Za-z]*$'
+      responses: *stationPasswordResponses
+
   /transactions/active:
     get:
       tags: [Transactions]

@@ -31,6 +31,8 @@ Detailed documentation for all REST API endpoints.
   - [GET /chp/{search}](#get-apiv1chpsearch)
   - [GET /point/{id}](#get-apiv1pointid)
   - [POST /point/{id}](#post-apiv1pointid)
+  - [GET /point/{id}/password](#get-apiv1pointidpassword)
+  - [PUT /point/{id}/password](#put-apiv1pointidpassword)
 - [Transactions](#transactions)
   - [GET /transactions/active](#get-apiv1transactionsactive)
   - [GET /transactions/list](#get-apiv1transactionslist)
@@ -846,6 +848,50 @@ Update a charge point's configuration.
 **Success Response:**
 
 Returns the updated [ChargePoint](#chargepoint-object) object.
+
+---
+
+### GET /api/v1/point/{id}/password
+
+Whether the charge point has a password for its OCPP connection (HTTP Basic
+auth). Admin only. Neither the password nor its hash is ever returned.
+
+**Success Response:**
+
+```json
+{
+  "charge_point_id": "CP001",
+  "is_set": true,
+  "updated_at": "2026-12-22T10:00:00Z"
+}
+```
+
+`updated_at` is absent when `is_set` is false.
+
+**Errors:** 401 no token, 403 not an admin, 404 unknown charge point.
+
+---
+
+### PUT /api/v1/point/{id}/password
+
+Set or replace the password of the charge point. Admin only. The central
+system uses it within a minute; the same password must be set on the station.
+
+**Request Body:**
+
+```json
+{
+  "password": "<password>"
+}
+```
+
+16 to 20 characters, latin letters and digits only, at least one letter outside
+a-f (upper case included).
+
+**Success Response:** as for GET.
+
+**Errors:** 400 password against the rules or invalid body, 401 no token, 403
+not an admin, 404 unknown charge point.
 
 ---
 

@@ -15,28 +15,30 @@ type MockDB struct {
 	// seq makes generated ids unique: the clock alone repeats on systems
 	// whose time resolution is coarser than a nanosecond
 	seq                int
-	users              map[string]*entity.User              // key: username
-	usersById          map[string]*entity.User              // key: userId
-	tokens             map[string]*entity.User              // key: token
-	userTags           map[string][]entity.UserTag          // key: userId
-	allTags            map[string]bool                      // key: idTag (for uniqueness check)
-	invites            map[string]*entity.Invite            // key: code
-	transactions       map[int]*entity.Transaction          // key: transactionId
-	chargeStates       map[int]*entity.ChargeState          // key: transactionId
-	meterValues        map[int][]entity.TransactionMeter    // key: transactionId
-	paymentMethods     map[string][]*entity.PaymentMethod   // key: userId
-	paymentPlans       map[string]*entity.PaymentPlan       // key: planId
-	invoiceProfiles    map[string]*entity.InvoiceProfile    // key: userId
-	paymentOrders      map[int]*entity.PaymentOrder         // key: orderId
-	ordersByTx         map[int]*entity.PaymentOrder         // key: transactionId
-	preauthorizations  map[string]*entity.Preauthorization  // key: orderNumber
-	preauthByTx        map[int]*entity.Preauthorization     // key: transactionId
-	paymentRetries     map[int]*entity.PaymentRetry         // key: transactionId
-	invoiceJobs        map[int]*entity.InvoiceJob           // key: transactionId
-	mailSubscriptions  map[string]*entity.MailSubscription  // key: id
-	webhookSubscribers map[string]*entity.WebhookSubscriber // key: id
-	oauthClients       map[string]*entity.OAuthClient       // key: clientId
-	oauthTokens        map[string]*entity.OAuthToken        // key: hash
+	users              map[string]*entity.User                  // key: username
+	usersById          map[string]*entity.User                  // key: userId
+	tokens             map[string]*entity.User                  // key: token
+	userTags           map[string][]entity.UserTag              // key: userId
+	allTags            map[string]bool                          // key: idTag (for uniqueness check)
+	invites            map[string]*entity.Invite                // key: code
+	transactions       map[int]*entity.Transaction              // key: transactionId
+	chargeStates       map[int]*entity.ChargeState              // key: transactionId
+	meterValues        map[int][]entity.TransactionMeter        // key: transactionId
+	paymentMethods     map[string][]*entity.PaymentMethod       // key: userId
+	paymentPlans       map[string]*entity.PaymentPlan           // key: planId
+	invoiceProfiles    map[string]*entity.InvoiceProfile        // key: userId
+	paymentOrders      map[int]*entity.PaymentOrder             // key: orderId
+	ordersByTx         map[int]*entity.PaymentOrder             // key: transactionId
+	preauthorizations  map[string]*entity.Preauthorization      // key: orderNumber
+	preauthByTx        map[int]*entity.Preauthorization         // key: transactionId
+	paymentRetries     map[int]*entity.PaymentRetry             // key: transactionId
+	invoiceJobs        map[int]*entity.InvoiceJob               // key: transactionId
+	mailSubscriptions  map[string]*entity.MailSubscription      // key: id
+	webhookSubscribers map[string]*entity.WebhookSubscriber     // key: id
+	oauthClients       map[string]*entity.OAuthClient           // key: clientId
+	oauthTokens        map[string]*entity.OAuthToken            // key: hash
+	chargePointIds     map[string]bool                          // known ids, see SeedChargePoint
+	credentials        map[string]entity.ChargePointCredentials // key: chargePointId
 	aiSettings         *entity.AIReportSettings
 	aiReports          map[string]*entity.AIReport // key: id
 	aiUsage            []*entity.AIUsage
@@ -73,6 +75,8 @@ func (db *MockDB) clear() {
 	db.invoiceJobs = make(map[int]*entity.InvoiceJob)
 	db.mailSubscriptions = make(map[string]*entity.MailSubscription)
 	db.webhookSubscribers = make(map[string]*entity.WebhookSubscriber)
+	db.chargePointIds = make(map[string]bool)
+	db.credentials = make(map[string]entity.ChargePointCredentials)
 	db.oauthClients = make(map[string]*entity.OAuthClient)
 	db.oauthTokens = make(map[string]*entity.OAuthToken)
 	db.aiSettings = nil

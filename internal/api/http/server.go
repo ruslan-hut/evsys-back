@@ -55,6 +55,7 @@ type Core interface {
 	users.Users
 	usertags.UserTags
 	locations.Locations
+	locations.StationPasswords
 	centralsystem.CentralSystem
 	transactions.Transactions
 	invoices.Invoices
@@ -244,6 +245,14 @@ func (s *Server) routes(router chi.Router, log *slog.Logger, core Core, oauth OA
 
 				// evsys logs carry RFID tags and the payment log (P-232)
 				r.Get("/log/{name}", helper.Log(log, core))
+			})
+
+			// admin only routes
+			r.Group(func(r chi.Router) {
+				r.Use(authorize.RequireAdmin(log))
+
+				r.Get("/point/{id}/password", locations.PasswordStatus(log, core))
+				r.Put("/point/{id}/password", locations.PasswordSet(log, core))
 			})
 
 			r.Post("/csc", centralsystem.Command(log, core))

@@ -43,6 +43,8 @@ const (
 	// written by evsys; see evsys docs/WEBHOOKS.md for the schema contract
 	collectionWebhookSubscribers = "webhook_subscribers"
 	collectionWebhookOutbox      = "webhook_outbox"
+	// station password hashes, read by evsys; the index is its migration 006
+	collectionChargePointCredentials = "charge_point_credentials"
 	// connector errors, written by evsys
 	collectionErrorLog = "errors_log"
 
