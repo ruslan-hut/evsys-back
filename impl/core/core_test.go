@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"evsys-back/entity"
+	"evsys-back/impl/authenticator"
 	database_mock "evsys-back/impl/database-mock"
 	"log/slog"
 	"os"
@@ -454,41 +455,58 @@ func TestGetLocations(t *testing.T) {
 }
 
 func TestSaveChargePoint(t *testing.T) {
-	t.Run("nil charge point", func(t *testing.T) {
-		db := database_mock.NewMockDB()
-		core := New(newTestLogger(), db)
+	admin := &entity.User{Username: "boss", Role: "admin", AccessLevel: 5}
+	for _, tt := range []struct {
+		name   string
+		author *entity.User
+		id     string
+		stored int // access level of the stored charge point
+		cp     *entity.ChargePoint
+		err    string
+	}{
+		{"admin", admin, "cp1", 5, &entity.ChargePoint{Id: "cp1", AccessLevel: 5}, ""},
+		{"nil charge point", admin, "cp1", 0, nil, "charge point is nil"},
+		{"no author", nil, "cp1", 0, &entity.ChargePoint{Id: "cp1"}, "admin only"},
+		{"operator", &entity.User{Role: "operator", AccessLevel: 10}, "cp1", 0, &entity.ChargePoint{Id: "cp1"}, "admin only"},
+		{"user", &entity.User{AccessLevel: 10}, "cp1", 0, &entity.ChargePoint{Id: "cp1"}, "admin only"},
+		{"raises above own level", admin, "cp1", 0, &entity.ChargePoint{Id: "cp1", AccessLevel: 10}, "access denied"},
+		{"station above own level", admin, "cp1", 10, &entity.ChargePoint{Id: "cp1"}, "no charge point found"},
+		{"another station in the body", admin, "cp2", 0, &entity.ChargePoint{Id: "cp1"}, "does not match"},
+		{"no id in the body", admin, "cp1", 0, &entity.ChargePoint{}, "does not match"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			db := database_mock.NewMockDB()
+			db.SeedChargePoint(&entity.ChargePoint{Id: "cp1", Title: "old", AccessLevel: tt.stored})
+			core := New(newTestLogger(), db)
+			core.SetAuth(authenticator.New(newTestLogger(), db))
+			if tt.cp != nil {
+				tt.cp.Title = "new"
+			}
 
-		err := core.SaveChargePoint(context.Background(), 10, nil)
+			err := core.SaveChargePoint(context.Background(), tt.author, tt.id, tt.cp)
 
-		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "charge point is nil")
-	})
-
-	t.Run("access denied - insufficient level", func(t *testing.T) {
-		db := database_mock.NewMockDB()
-		core := New(newTestLogger(), db)
-
-		cp := &entity.ChargePoint{
-			Id:          "cp1",
-			AccessLevel: 10,
-		}
-
-		err := core.SaveChargePoint(context.Background(), 5, cp)
-
-		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "access denied")
-	})
+			want := "new"
+			if tt.err != "" {
+				want = "old"
+				assert.ErrorContains(t, err, tt.err)
+			} else {
+				assert.NoError(t, err)
+			}
+			got, err := db.GetChargePoint(context.Background(), MaxAccessLevel, "cp1")
+			require.NoError(t, err)
+			require.NotNil(t, got)
+			assert.Equal(t, want, got.Title)
+		})
+	}
 
 	t.Run("access level capped at max", func(t *testing.T) {
 		db := database_mock.NewMockDB()
+		db.SeedChargePoint(&entity.ChargePoint{Id: "cp1"})
 		core := New(newTestLogger(), db)
+		core.SetAuth(authenticator.New(newTestLogger(), db))
+		cp := &entity.ChargePoint{Id: "cp1", AccessLevel: 15}
 
-		cp := &entity.ChargePoint{
-			Id:          "cp1",
-			AccessLevel: 15, // Above max
-		}
-
-		err := core.SaveChargePoint(context.Background(), 10, cp)
+		err := core.SaveChargePoint(context.Background(), &entity.User{Role: "admin", AccessLevel: 10}, "cp1", cp)
 
 		assert.NoError(t, err)
 		assert.Equal(t, MaxAccessLevel, cp.AccessLevel)

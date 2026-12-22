@@ -824,7 +824,8 @@ Get detailed information about a specific charge point.
 
 ### POST /api/v1/point/{id}
 
-Update a charge point's configuration.
+Update a charge point's configuration. Admin only (403 for anyone else).
+`charge_point_id` in the body must equal the id in the path, otherwise 400.
 
 **Path Parameters:**
 

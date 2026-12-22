@@ -37,7 +37,7 @@ type MockDB struct {
 	webhookSubscribers map[string]*entity.WebhookSubscriber     // key: id
 	oauthClients       map[string]*entity.OAuthClient           // key: clientId
 	oauthTokens        map[string]*entity.OAuthToken            // key: hash
-	chargePointIds     map[string]bool                          // known ids, see SeedChargePoint
+	chargePoints       map[string]*entity.ChargePoint           // key: chargePointId, see SeedChargePoint
 	credentials        map[string]entity.ChargePointCredentials // key: chargePointId
 	aiSettings         *entity.AIReportSettings
 	aiReports          map[string]*entity.AIReport // key: id
@@ -75,7 +75,7 @@ func (db *MockDB) clear() {
 	db.invoiceJobs = make(map[int]*entity.InvoiceJob)
 	db.mailSubscriptions = make(map[string]*entity.MailSubscription)
 	db.webhookSubscribers = make(map[string]*entity.WebhookSubscriber)
-	db.chargePointIds = make(map[string]bool)
+	db.chargePoints = make(map[string]*entity.ChargePoint)
 	db.credentials = make(map[string]entity.ChargePointCredentials)
 	db.oauthClients = make(map[string]*entity.OAuthClient)
 	db.oauthTokens = make(map[string]*entity.OAuthToken)
@@ -947,10 +947,25 @@ func (db *MockDB) LocationChargePointIds(_ context.Context, _ string) ([]string,
 }
 
 func (db *MockDB) GetChargePoint(_ context.Context, level int, id string) (*entity.ChargePoint, error) {
-	return nil, nil
+	db.mux.RLock()
+	defer db.mux.RUnlock()
+	cp, ok := db.chargePoints[id]
+	if !ok || cp.AccessLevel > level {
+		return nil, nil
+	}
+	found := *cp
+	return &found, nil
 }
 
 func (db *MockDB) UpdateChargePoint(_ context.Context, level int, chargePoint *entity.ChargePoint) error {
+	db.mux.Lock()
+	defer db.mux.Unlock()
+	cp, ok := db.chargePoints[chargePoint.Id]
+	if !ok || cp.AccessLevel > level {
+		return fmt.Errorf("no charge point found")
+	}
+	saved := *chargePoint
+	db.chargePoints[chargePoint.Id] = &saved
 	return nil
 }
 

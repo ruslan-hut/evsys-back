@@ -268,6 +268,13 @@ Steps, each saved before the next: contact (id kept on the profile) -> create in
 - `GET  /api/v1/invoice/jobs` — `failed` and `needs_check` jobs; `?all=true` every job, newest first, at most 500
 - `POST /api/v1/invoice/jobs/{transactionId}/resolve` — `{action, holded_invoice_id?}`, only for a `failed` or `needs_check` job: `retry` (back to `pending` from the stored step, attempts reset), `done` (finished by hand in Holded), `skip` (no invoice). `holded_invoice_id` is the document the operator found in Holded: a job without an id then continues from approval instead of creating a second invoice; a different id than the stored one is refused. Retrying a `needs_check` job without it creates the invoice again - check the account first. A job whose progress is held in memory (failed save) is refused until a restart. Every decision goes to the payment log (category `invoice`) with the operator's name; `last_error` keeps the decision and the previous error. Document settings (`holded.tax`, `number_line_id`, `treasury_id`, `description`) are empty until the accountant decides; the price goes to Holded as the amount charged, so with a tax code set compare the first invoice's total to the payment to the cent. Not done yet: sending the document, updating a changed contact, refunds (credit note), transaction field with the invoice number, a Telegram alert (evsys-back has no Telegram).
 
+## Saving a Charge Point
+
+`POST /api/v1/point/{id}` is admin only (`RequireAdmin`, and `requireAdmin` in
+core), P-283; the access level is checked on top. The body's `charge_point_id`
+must equal the id in the path, else 400. `GET /point/{id}`, `/chp` and
+`/locations` stay open to every signed-in user: the apps read them.
+
 ## Station Password
 
 Admin only (`RequireAdmin`, and `requireAdmin` in core), P-282. The password a

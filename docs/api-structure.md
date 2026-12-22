@@ -121,7 +121,7 @@ The API supports CORS with the following headers:
 | [GET /chp](api-endpoints.md#get-apiv1chp) | List all charge points |
 | [GET /chp/{search}](api-endpoints.md#get-apiv1chpsearch) | Search charge points |
 | [GET /point/{id}](api-endpoints.md#get-apiv1pointid) | Get charge point details |
-| [POST /point/{id}](api-endpoints.md#post-apiv1pointid) | Update charge point |
+| [POST /point/{id}](api-endpoints.md#post-apiv1pointid) | Update charge point (admin) |
 | [GET /point/{id}/password](api-endpoints.md#get-apiv1pointidpassword) | Whether the station password is set (admin) |
 | [PUT /point/{id}/password](api-endpoints.md#put-apiv1pointidpassword) | Set the station password (admin) |
 

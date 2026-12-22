@@ -16,7 +16,7 @@ type Locations interface {
 	GetLocations(ctx context.Context, accessLevel int) (any, error)
 	GetChargePoints(ctx context.Context, accessLevel int, search string) (any, error)
 	GetChargePoint(ctx context.Context, accessLevel int, id string) (any, error)
-	SaveChargePoint(ctx context.Context, accessLevel int, chargePoint *entity.ChargePoint) error
+	SaveChargePoint(ctx context.Context, author *entity.User, id string, chargePoint *entity.ChargePoint) error
 }
 
 func ListLocations(logger *slog.Logger, handler Locations) http.HandlerFunc {
@@ -94,7 +94,7 @@ func ChargePointSave(logger *slog.Logger, handler Locations) http.HandlerFunc {
 			return
 		}
 
-		if err := handler.SaveChargePoint(ctx, user.AccessLevel, &chargePoint); err != nil {
+		if err := handler.SaveChargePoint(ctx, user, id, &chargePoint); err != nil {
 			web.Fail(w, r, log, 400, "Failed to save charge point", err)
 			return
 		}

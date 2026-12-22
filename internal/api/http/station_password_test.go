@@ -50,7 +50,7 @@ func newStationPasswordServer(t *testing.T) (*httptest.Server, *databasemock.Moc
 	db.SeedUser(&entity.User{Username: "boss", Role: "admin", AccessLevel: 10, Token: adminApiToken})
 	db.SeedUser(&entity.User{Username: "ops", Role: "operator", AccessLevel: 10, Token: operatorApiToken})
 	db.SeedUser(&entity.User{Username: "driver", Role: "user", AccessLevel: 1, Token: userApiToken})
-	db.SeedChargePoint("CP1")
+	db.SeedChargePoint(&entity.ChargePoint{Id: "CP1", Title: "Old"})
 	c := core.New(log, db)
 	c.SetAuth(authenticator.New(log, db))
 	srv := httptest.NewServer(NewServer(&config.Config{}, log, c, nil).httpServer.Handler)

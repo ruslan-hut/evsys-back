@@ -203,7 +203,6 @@ func (s *Server) routes(router chi.Router, log *slog.Logger, core Core, oauth OA
 			r.Get("/chp", locations.ListChargePoints(log, core))
 			r.Get("/chp/{search}", locations.ListChargePoints(log, core))
 			r.Get("/point/{id}", locations.ChargePointRead(log, core))
-			r.Post("/point/{id}", locations.ChargePointSave(log, core))
 
 			r.Get("/users/info/{name}", users.Info(log, core))
 			r.Get("/users/list", users.List(log, core))
@@ -251,6 +250,7 @@ func (s *Server) routes(router chi.Router, log *slog.Logger, core Core, oauth OA
 			r.Group(func(r chi.Router) {
 				r.Use(authorize.RequireAdmin(log))
 
+				r.Post("/point/{id}", locations.ChargePointSave(log, core))
 				r.Get("/point/{id}/password", locations.PasswordStatus(log, core))
 				r.Put("/point/{id}/password", locations.PasswordSet(log, core))
 			})

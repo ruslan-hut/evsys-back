@@ -6,17 +6,18 @@ import (
 	"time"
 )
 
-// SeedChargePoint makes a charge point id known to ChargePointExists.
-func (db *MockDB) SeedChargePoint(id string) {
+// SeedChargePoint stores a charge point.
+func (db *MockDB) SeedChargePoint(cp *entity.ChargePoint) {
 	db.mux.Lock()
 	defer db.mux.Unlock()
-	db.chargePointIds[id] = true
+	db.chargePoints[cp.Id] = cp
 }
 
 func (db *MockDB) ChargePointExists(_ context.Context, id string) (bool, error) {
 	db.mux.RLock()
 	defer db.mux.RUnlock()
-	return db.chargePointIds[id], nil
+	_, ok := db.chargePoints[id]
+	return ok, nil
 }
 
 func (db *MockDB) GetStationPasswordTime(_ context.Context, id string) (*time.Time, error) {

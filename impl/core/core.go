@@ -630,17 +630,25 @@ func (c *Core) GetChargePoint(ctx context.Context, accessLevel int, id string) (
 	return cp, nil
 }
 
-func (c *Core) SaveChargePoint(ctx context.Context, accessLevel int, chargePoint *entity.ChargePoint) error {
+// SaveChargePoint updates the editable fields of the charge point id (admin
+// only); the body must be about that same charge point.
+func (c *Core) SaveChargePoint(ctx context.Context, author *entity.User, id string, chargePoint *entity.ChargePoint) error {
+	if err := c.requireAdmin(author); err != nil {
+		return err
+	}
 	if chargePoint == nil {
 		return fmt.Errorf("charge point is nil")
+	}
+	if chargePoint.Id != id {
+		return fmt.Errorf("charge_point_id does not match the id in the path")
 	}
 	if chargePoint.AccessLevel > MaxAccessLevel {
 		chargePoint.AccessLevel = MaxAccessLevel
 	}
-	if accessLevel < chargePoint.AccessLevel {
+	if author.AccessLevel < chargePoint.AccessLevel {
 		return fmt.Errorf("access denied")
 	}
-	return c.repo.UpdateChargePoint(ctx, accessLevel, chargePoint)
+	return c.repo.UpdateChargePoint(ctx, author.AccessLevel, chargePoint)
 }
 
 func (c *Core) SendCommand(command *entity.CentralSystemCommand, user *entity.User) (any, error) {
